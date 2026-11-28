@@ -53,7 +53,10 @@ router.post('/inventory/v1/equipment', (req, res) => {
     // offline mode does too.
     const definitionId = Number(req.body?.definitionId);
     const cost = templateCost(definitionId);
-    if (cost === null) return res.status(400).json({ code: 'UNKNOWN_TEMPLATE' });
+    if (cost === null) {
+        console.log(`[INVENTORY] ${username} tried to create equipment from template ${req.body?.definitionId}, which is not a clothing designer template`);
+        return res.status(400).json({ code: 1, message: 'UNKNOWN_TEMPLATE' });
+    }
     if (db.getPlayerCoins(username) < cost) return res.status(400).json({ code: NOT_ENOUGH_COINS });
     const newEquipment = {
         equipmentId: generateEquipmentId(),
