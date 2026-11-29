@@ -25,6 +25,7 @@ import data from "../data/daily-tasks.json" with { type: "json" };
 import { SFSObjectWriter, encodePacket, type OutgoingPacket } from "./sfs-wire.ts";
 import { fetchDailyTaskIds, incrementTask } from "./webapi-client.ts";
 import { getAll, getByRoom } from "./session-registry.ts";
+import { endShownState, trackShownState } from "./shown-state.ts";
 import type { Session } from "./session.ts";
 import {
   PlayerSwitches,
@@ -226,6 +227,7 @@ function switchesFor(session: Session): PlayerSwitches {
     // A new room: nobody arrives seated.
     session.inferredLocomotionState = undefined;
     session.inferredAt = undefined;
+    endShownState(session, false);
   }
   return sw;
 }
@@ -387,7 +389,7 @@ function watcherEvent(target: Target, match: (w: Watcher) => boolean): void {
 // l.a: position, the locomotion action byte (Move 0, Jump 1, Interact 2,
 // LaunchThrow 4, Torpedo 5, Action1-3 7-9) and, for Interact, the
 // ActionedObject JSON {type, id, tag} (type 0 LOCAL: id is the scene path).
-export function onLocomotion(target: Target, previous: number[] | undefined, position: number[], action: number, objectJson?: string): void {
+export function onLocomotion(target: Target, previous: number[] | undefined, position: number[], action: number, objectJson?: string, direction?: number[]): void {
   let interacted: string | undefined;
   if (action === LOCOMOTION_INTERACT && objectJson) {
     try {
@@ -399,6 +401,7 @@ export function onLocomotion(target: Target, previous: number[] | undefined, pos
   }
   if (interacted !== undefined) target.session.lastInteraction = interacted;
   trackInferredState(target.session, position, action, interacted);
+  trackShownState(target.session, previous, position, direction, action, interacted, target.session.inferredLocomotionState);
   refresh(target, pathSamples(previous, position));
   if (interacted !== undefined) watcherEvent(target, (w) => w.type === "interaction" && w.path === interacted);
   if (action !== LOCOMOTION_MOVE) watcherEvent(target, (w) => w.type === "action" && w.actions?.includes(action) === true);
