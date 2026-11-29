@@ -12,6 +12,7 @@ import { getByRoomExcluding } from "../../session-registry.ts";
 import { extractRawJsonValue, fitsBytes, isOutfitJson, MAX_OUTFIT_BYTES } from "../../wire-helpers.ts";
 import { handleClientConChanged, type EquippedObject } from "../consumables.ts";
 import { onPlayerStateChanged } from "../../daily-tasks.ts";
+import { endShownState } from "../../shown-state.ts";
 import type { HandlerContext } from "../context.ts";
 import { refreshAppearance, variableEntry } from "../../appearance.ts";
 import { isOwnerHiddenVariable } from "../../user-variables.ts";
@@ -141,6 +142,8 @@ function trackLocomotionState(vars: SFSValue[], ctx: HandlerContext): void {
     // sends "loc" Default: whatever was inferred is over.
     ctx.session.inferredLocomotionState = undefined;
     ctx.session.inferredAt = undefined;
+    // The room already got this "loc".
+    endShownState(ctx.session, false);
   }
 }
 
