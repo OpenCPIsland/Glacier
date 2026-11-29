@@ -15,6 +15,7 @@ import { handleIglooUpdated } from "./igloo.ts";
 import { handleWebServiceEvent } from "./web-service-event.ts";
 import { handleConsumableSet, handleConsumableUse, handleConsumableReuse } from "./consumables.ts";
 import { handlePartyGameMessage } from "../party-games/manager.ts";
+import { handleClientVariableCommand } from "./sfs2x/set-user-variables.ts";
 
 export type ExtensionHandler = (innerParams: SFSObjectData, ctx: HandlerContext) => void;
 
@@ -46,6 +47,8 @@ export const extensionHandlers: Record<string, ExtensionHandler> = {
   "reward.broadcast": handleRewardBroadcast,
   "reward.levelup": handleLevelUp,
   "room.igloo_updated": handleIglooUpdated,
+  "player.outfit": (p, ctx) => handleClientVariableCommand("outfit", p, ctx),
+  "player.colour": (p, ctx) => handleClientVariableCommand("colour", p, ctx),
 };
 
 // Most commands match by exact name. "wsevent.{type}" carries the event

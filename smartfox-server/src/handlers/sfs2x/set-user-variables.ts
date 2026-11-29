@@ -9,7 +9,7 @@ import {
   type VariableKind,
 } from "../../sfs-wire.ts";
 import { getByRoomExcluding } from "../../session-registry.ts";
-import { extractRawJsonValue, fitsBytes, isOutfitJson, MAX_OUTFIT_BYTES } from "../../wire-helpers.ts";
+import { extractRawJsonValue, fitsBytes, getUtfString, isOutfitJson, MAX_OUTFIT_BYTES } from "../../wire-helpers.ts";
 import { handleClientConChanged, type EquippedObject } from "../consumables.ts";
 import { onPlayerStateChanged } from "../../daily-tasks.ts";
 import { endShownState } from "../../shown-state.ts";
@@ -21,6 +21,12 @@ import { isOwnerHiddenVariable } from "../../user-variables.ts";
 // server broadcasts {u, vl} to everyone in the room, including the sender.
 // The client only applies the variables to its own user when that echo
 // arrives, so the sender needs it too.
+export function handleClientVariableCommand(name: string, params: SFSObjectData, ctx: HandlerContext): void {
+  const value = getUtfString(params, "v");
+  if (value === undefined) return;
+  handleSetUserVariables({ vl: { type: SFSDataType.SFS_ARRAY, value: [variableEntry(name, "string", { type: SFSDataType.UTF_STRING, value })] } }, ctx);
+}
+
 export function handleSetUserVariables(params: SFSObjectData, ctx: HandlerContext): void {
   const raw = params["vl"];
   if (raw?.type === SFSDataType.SFS_ARRAY) {
