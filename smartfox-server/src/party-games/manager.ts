@@ -276,6 +276,8 @@ export function onPartyGamePlayerLeft(s: Session): void {
 export function setPartyGameLocomotion(entry: RegisteredSession, state: number): void {
   const s = entry.session;
   s.locomotionState = state;
+  // The room gets the pose below.
+  s.shown = undefined;
   const v = new SFSArrayWriter().putUtfString("loc").putVariableType("int").putInt(state).putBool(false);
   const packet = encodePacket(0, 12, new SFSObjectWriter().putInt("u", s.userId).putSFSArray("vl", new SFSArrayWriter().putSFSArray(v)));
   for (const target of getByRoom(s.roomName)) target.send(packet);
