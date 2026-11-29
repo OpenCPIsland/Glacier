@@ -72,5 +72,5 @@ export function handleLocomotionAction(innerParams: SFSObjectData, ctx: HandlerC
   onThrowAction(ctx.session, action);
   handleLobbyInteraction(ctx, action, object);
   // Daily challenges: scene switches and action watchers.
-  onLocomotion(ctx, previous, position, action, object);
+  onLocomotion(ctx, previous, position, action, object, direction);
 }
