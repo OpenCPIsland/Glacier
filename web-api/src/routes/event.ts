@@ -13,9 +13,6 @@ import express from "express";
 const router = express.Router();
 import * as db from "../database.ts";
 
-// Global CFC totals (could be stored in database)
-let cfcGlobalTotal = 0;
-
 /**
  * GET /event/v1/cfc
  * Get Coins for Change donation stats
@@ -28,11 +25,11 @@ router.get('/event/v1/cfc', (req, res) => {
     console.log(`[EVENT] ${username} fetching CFC donations`);
     
     // Get player's contribution
-    const contribution = db.getCFCContribution ? db.getCFCContribution(username) : 0;
+    const contribution = db.getCFCContribution(username);
     
     // Response: CFCDonations
     res.json({
-        cfcTotal: cfcGlobalTotal,
+        cfcTotal: db.getCFCTotal(),
         contribution: contribution
     });
 });
@@ -54,13 +51,8 @@ router.post('/event/v1/cfc/:coins', (req, res) => {
     // Deduct coins from player
     db.addPlayerCoins(username, -coins);
     
-    // Add to global total
-    cfcGlobalTotal += coins;
-    
     // Track player's contribution
-    if (db.addCFCContribution) {
-        db.addCFCContribution(username, coins);
-    }
+    db.addCFCContribution(username, coins);
     
     // Get remaining balance
     const remainingCoinBalance = db.getPlayerCoins(username);
@@ -72,7 +64,7 @@ router.post('/event/v1/cfc/:coins', (req, res) => {
     
     // Response: DonationResult
     res.json({
-        cfcTotal: cfcGlobalTotal,
+        cfcTotal: db.getCFCTotal(),
         remainingCoinBalance: remainingCoinBalance,
         reward: reward
     });

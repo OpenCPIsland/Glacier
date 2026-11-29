@@ -241,6 +241,13 @@ function initializeDatabase() {
         )
     `);
 
+    db.exec(`
+        CREATE TABLE IF NOT EXISTS cfc_donations (
+            username TEXT PRIMARY KEY,
+            coins INTEGER NOT NULL DEFAULT 0
+        )
+    `);
+
     // Daily task progress
     db.exec(`
         CREATE TABLE IF NOT EXISTS community_tasks (
@@ -1538,6 +1545,21 @@ function getPlayerCoins(username) {
     getOrCreatePlayer(username);
     const row = db.prepare('SELECT coins FROM player_assets WHERE username = ?').get(username);
     return row?.coins ?? 1000;
+}
+
+function getCFCContribution(username) {
+    const row = db.prepare('SELECT coins FROM cfc_donations WHERE username = ?').get(username);
+    return row?.coins ?? 0;
+}
+
+function addCFCContribution(username, coins) {
+    db.prepare('INSERT INTO cfc_donations (username, coins) VALUES (?, ?) ON CONFLICT(username) DO UPDATE SET coins = coins + excluded.coins').run(username, coins);
+    return getCFCContribution(username);
+}
+
+function getCFCTotal() {
+    const row = db.prepare('SELECT COALESCE(SUM(coins), 0) AS total FROM cfc_donations').get();
+    return row?.total ?? 0;
 }
 
 // ========== MASCOT XP OPERATIONS ==========
@@ -3289,6 +3311,9 @@ export {
     updatePlayerCoins,
     addPlayerCoins,
     getPlayerCoins,
+    getCFCContribution,
+    addCFCContribution,
+    getCFCTotal,
     
     // Mascot XP
     getMascotXP,
