@@ -1614,6 +1614,10 @@ function addEmotePack(username, emotePackId) {
     db.prepare('INSERT OR IGNORE INTO owned_emote_packs (username, emote_pack_id) VALUES (?, ?)').run(username, String(emotePackId));
 }
 
+function hasEmotePack(username, emotePackId) {
+    return !!db.prepare('SELECT 1 FROM owned_emote_packs WHERE username = ? AND emote_pack_id = ?').get(username, String(emotePackId));
+}
+
 function addColourPack(username, colourPackId) {
     getOrCreatePlayer(username);
     db.prepare('INSERT OR IGNORE INTO owned_colour_packs (username, colour_pack_id) VALUES (?, ?)').run(username, colourPackId);
@@ -3314,6 +3318,7 @@ export {
     getCFCContribution,
     addCFCContribution,
     getCFCTotal,
+    hasEmotePack,
     
     // Mascot XP
     getMascotXP,

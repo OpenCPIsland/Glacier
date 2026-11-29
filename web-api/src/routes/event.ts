@@ -13,6 +13,9 @@ import express from "express";
 const router = express.Router();
 import * as db from "../database.ts";
 
+// ServerAddedReward_1_CFCDonation: the emote packs every donor gets once
+const CFC_DONATION_EMOTE_PACKS = ['Coin', 'EarthHeart', 'CrierBell'];
+
 /**
  * GET /event/v1/cfc
  * Get Coins for Change donation stats
@@ -57,10 +60,13 @@ router.post('/event/v1/cfc/:coins', (req, res) => {
     // Get remaining balance
     const remainingCoinBalance = db.getPlayerCoins(username);
     
-    // Generate reward (could be based on donation amount)
-    const reward = {
-        coins: 0 // CFC is a donation, no direct coin reward
-    };
+    // Grant the donor emote packs the player doesn't have yet
+    const newEmotePacks = CFC_DONATION_EMOTE_PACKS.filter(e => !db.hasEmotePack(username, e));
+    newEmotePacks.forEach(e => db.addEmotePack(username, e));
+    const reward = newEmotePacks.length > 0
+        ? { coins: 0, iglooSlots: 0, emotePacks: newEmotePacks }
+        : null;
+    if (reward) console.log(`[EVENT] ${username} received CFC donation reward: ${newEmotePacks.join(', ')}`);
     
     // Response: DonationResult
     res.json({
