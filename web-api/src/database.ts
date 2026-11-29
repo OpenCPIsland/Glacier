@@ -242,6 +242,17 @@ function initializeDatabase() {
     `);
 
     db.exec(`
+        CREATE TABLE IF NOT EXISTS saved_outfits (
+            username TEXT NOT NULL,
+            outfit_slot INTEGER NOT NULL,
+            parts TEXT NOT NULL DEFAULT '[]',
+            PRIMARY KEY (username, outfit_slot)
+        )
+    `);
+    const savedOutfitCols = db.prepare("SELECT name FROM pragma_table_info('saved_outfits')").all().map(c => c.name);
+    if (!savedOutfitCols.includes('colour')) db.exec("ALTER TABLE saved_outfits ADD COLUMN colour INTEGER");
+
+    db.exec(`
         CREATE TABLE IF NOT EXISTS cfc_donations (
             username TEXT PRIMARY KEY,
             coins INTEGER NOT NULL DEFAULT 0
@@ -1545,6 +1556,22 @@ function getPlayerCoins(username) {
     getOrCreatePlayer(username);
     const row = db.prepare('SELECT coins FROM player_assets WHERE username = ?').get(username);
     return row?.coins ?? 1000;
+}
+
+function getSavedOutfits(username) {
+    return db.prepare('SELECT outfit_slot, parts, colour FROM saved_outfits WHERE username = ? ORDER BY outfit_slot').all(username)
+        .map(row => ({ outfitSlot: row.outfit_slot, parts: JSON.parse(row.parts), colour: row.colour ?? 0, hasColour: row.colour !== null && row.colour !== undefined }));
+}
+
+function saveSavedOutfit(username, outfitSlot, parts, colour = null) {
+    const ids = (Array.isArray(parts) ? parts : []).map(Number).filter(n => Number.isFinite(n));
+    const colourId = Number.isSafeInteger(colour) ? colour : null;
+    db.prepare('INSERT INTO saved_outfits (username, outfit_slot, parts, colour) VALUES (?, ?, ?, ?) ON CONFLICT(username, outfit_slot) DO UPDATE SET parts = excluded.parts, colour = excluded.colour')
+        .run(username, Number(outfitSlot), JSON.stringify(ids), colourId);
+}
+
+function deleteSavedOutfit(username, outfitSlot) {
+    db.prepare('DELETE FROM saved_outfits WHERE username = ? AND outfit_slot = ?').run(username, Number(outfitSlot));
 }
 
 function getCFCContribution(username) {
@@ -3315,6 +3342,9 @@ export {
     updatePlayerCoins,
     addPlayerCoins,
     getPlayerCoins,
+    getSavedOutfits,
+    saveSavedOutfit,
+    deleteSavedOutfit,
     getCFCContribution,
     addCFCContribution,
     getCFCTotal,
