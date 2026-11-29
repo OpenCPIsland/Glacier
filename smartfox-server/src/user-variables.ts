@@ -3,6 +3,7 @@
 // how a remote avatar gets its outfit when it spawns.
 
 import { SFSArrayWriter, SFSObjectWriter, SFSDataType, type SFSValue } from "./sfs-wire.ts";
+import { visibleLocomotionState } from "./shown-state.ts";
 import type { Session } from "./session.ts";
 
 // Wire shape of one variable: [name, typeByte, value, isPrivate]. The type
@@ -37,8 +38,9 @@ export function buildUserVariablesArray(session: Session, forOwner = false): SFS
     varList.putSFSArray(intVar("colour", session.colour ?? 0));
     varList.putSFSArray(intVar("tube", session.selectedTubeId ?? 0));
   }
-  // locomotionState: late joiners see a party-game pose (GenericState1) too.
-  varList.putSFSArray(intVar("loc", session.locomotionState));
+  // Late joiners see a party-game pose (GenericState1), and players who are
+  // sitting or on a zipline; the owner gets only what their client set.
+  varList.putSFSArray(intVar("loc", forOwner ? session.locomotionState : visibleLocomotionState(session)));
   varList.putSFSArray(intVar("awayfromkeyboard", 0));
   varList.putSFSArray(intVar("tempheadstatus", 0));
   if (session.partyGameProp && session.heldObject === session.partyGameProp) {
