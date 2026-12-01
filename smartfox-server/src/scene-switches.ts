@@ -462,6 +462,7 @@ export function pathSamples(from: number[] | undefined, to: number[]): number[][
 // instead - each latched leaf the player has turned on counts once.
 export function sticksOn(n: SwitchNode): boolean {
   if (n.latch) return true;
+  if (n.type === "watcher") return n.active && !(n.parameters?.disable?.length > 0);
   if (n.type !== "compound" || n.children.length === 0) return false;
   return n.parameters === "AND" ? n.children.every(sticksOn) : n.children.some(sticksOn);
 }
