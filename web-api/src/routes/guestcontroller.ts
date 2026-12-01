@@ -570,10 +570,10 @@ router.post('/jgc/v5/client/:clientId/guest/register', registerLimit, authentica
             status: 'ACTIVE'
         },
         displayName: {
-            displayName: displayName?.proposedDisplayName || username,
+            displayName: proposed || username,
             moderatedStatusDate: null,
-            proposedDisplayName: displayName?.proposedDisplayName || null,
-            proposedStatus: displayName?.proposedDisplayName ? 'PENDING' : null
+            proposedDisplayName: proposed || username,
+            proposedStatus: 'ACCEPTED'
         },
         token: token,
         marketing: marketing || []
