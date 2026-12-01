@@ -417,7 +417,7 @@ function initializeDatabase() {
     db.exec(`
         CREATE TABLE IF NOT EXISTS igloo_data (
             username TEXT PRIMARY KEY,
-            visibility INTEGER DEFAULT 1,
+            visibility INTEGER DEFAULT 2,
             active_layout_id INTEGER,
             max_igloo_layouts INTEGER DEFAULT 3,
             FOREIGN KEY (username) REFERENCES players(username) ON DELETE CASCADE
@@ -2386,7 +2386,7 @@ function getIglooData(username) {
     if (!row) {
         // Return default igloo data
         return {
-            visibility: 1,
+            visibility: 2,
             activeLayoutId: null,
             activeLayout: null,
             maxIglooLayouts: 3
@@ -2421,7 +2421,7 @@ function saveIglooData(username, iglooData) {
             max_igloo_layouts = excluded.max_igloo_layouts
     `).run(
         username,
-        iglooData.visibility !== undefined ? iglooData.visibility : 1,
+        iglooData.visibility !== undefined ? iglooData.visibility : 2,
         iglooData.activeLayoutId || null,
         iglooData.maxIglooLayouts || 3
     );
