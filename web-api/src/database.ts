@@ -775,6 +775,11 @@ function initializeDatabase() {
             nickname TEXT NOT NULL,
             PRIMARY KEY (swid, thread_id)
         );
+        -- The default group chats (services/mixLobby.ts).
+        CREATE TABLE IF NOT EXISTS mix_lobbies (
+            thread_id INTEGER PRIMARY KEY,
+            number INTEGER NOT NULL UNIQUE
+        );
         CREATE INDEX IF NOT EXISTS idx_mix_chat_members_swid ON mix_chat_members(swid);
         CREATE INDEX IF NOT EXISTS idx_mix_chat_messages_thread_seq ON mix_chat_messages(thread_id, seq);
     `);

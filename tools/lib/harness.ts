@@ -59,6 +59,8 @@ export async function startWebApi(opts: {
         ...process.env, PORT: String(port),
         AUTH_LOGIN_PER_MIN: "0", AUTH_REGISTER_PER_HOUR: "0", AUTH_APIKEY_PER_MIN: "0", LEGACY_PASSWORD_CLAIM: "1",
         JOIN_SIGNING_KEY: defaultKey,
+        // The Mix lobby would add a group chat to every test; mix-lobby-test turns it on.
+        MIX_LOBBY: "0",
         ...env,
       },
       stdout: "pipe",

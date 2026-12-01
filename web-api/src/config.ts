@@ -104,7 +104,25 @@ const config = {
         // (donotcopy/n7c4c656). The app refetches the file when it changes,
         // so the default (server start time) makes a restart push a new
         // config without rebuilding the app.
-        cpipeConfigVersion: Number(process.env.MIX_CPIPE_CONFIG_VERSION) || Math.floor(Date.now() / 1000)
+        cpipeConfigVersion: Number(process.env.MIX_CPIPE_CONFIG_VERSION) || Math.floor(Date.now() / 1000),
+
+        // The lobby: a default group chat every Mix app user is put in the
+        // next time their app syncs (services/mixLobby.ts).
+        lobby: {
+            // false hides the lobby and closes it to messages.
+            enabled: true,
+            // Up to 24 characters. Set when someone joins, so a later change
+            // only affects new members.
+            name: 'Mix Lobby',
+            // People one lobby takes; past it "Mix Lobby 2" opens.
+            size: 100,
+            // Messages one user may send to the lobby per minute, on top of
+            // MIX_CHAT_MESSAGES_PER_MIN. 0 = no extra limit.
+            messagesPerMinute: 10,
+            // X-Mix-ClientToken values that count as the Mix app. CPI sends
+            // another, so CPI players aren't added.
+            clientTokens: ['F7EA7678-FE45-4A00-89EB-496EFDA74761']
+        }
     },
 
     // Session file path for SFS2X integration
