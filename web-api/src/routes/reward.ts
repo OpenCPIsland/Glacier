@@ -236,19 +236,7 @@ function claimRewardHandler(req, res) {
     // Apply equipment templates
     if (rewardDef.equipmentTemplates && rewardDef.equipmentTemplates.length > 0) {
         reward.equipmentTemplates = rewardDef.equipmentTemplates;
-        rewardDef.equipmentTemplates.forEach(templateId => {
-            db.addEquipmentTemplate(username, templateId);
-            
-            const existing = db.getEquipment(username).find(e => e.definitionId === templateId);
-            if (!existing) {
-                db.saveEquipment(username, {
-                    equipmentId: generateEquipmentId(),
-                    dateTimeCreated: Date.now(),
-                    definitionId: templateId,
-                    parts: []
-                });
-            }
-        });
+        rewardDef.equipmentTemplates.forEach(templateId => db.addEquipmentTemplate(username, templateId));
     }
     
     // Apply emote packs
@@ -317,18 +305,6 @@ function grantClaimableReward(username, definition) {
         equipmentInstances: (definition.equipmentInstances || []).filter(i => !owned.has(i.definitionId))
     };
     const granted = applyRewards(username, reward);
-
-    // A template also gets one instance of the item, as the legacy claim did.
-    for (const templateId of definition.equipmentTemplates || []) {
-        if (!db.getEquipment(username).some(e => e.definitionId === templateId)) {
-            db.saveEquipment(username, {
-                equipmentId: generateEquipmentId(),
-                dateTimeCreated: Date.now(),
-                definitionId: templateId,
-                parts: []
-            });
-        }
-    }
 
     for (const [type, quantity] of Object.entries(definition.consumables || {})) {
         db.addConsumable(username, type, quantity);
