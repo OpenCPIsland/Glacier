@@ -16,6 +16,7 @@ import claimableRewardsData from "../data/ClaimableReward.json";
 import scheduledEventDatesData from "../data/ScheduledEventDates.json";
 import dailySpinData from "../data/DailySpin.json";
 import progressionXPData from "../data/ProgressionMascotLevelXP.json";
+import progressionUnlockEquipmentData from "../data/ProgressionUnlockEquipment.json";
 import collectibleDefinitionData from "../data/CollectibleDefinition.json";
 import pickupablesData from "../data/pickupables.json";
 
@@ -200,6 +201,8 @@ const config = {
 
     // Claimable rewards - loaded from ClaimableReward.json
     claimableRewards: claimableRewardsData as any[],
+    progressionUnlockEquipment: progressionUnlockEquipmentData as { Level: number; equipmentInstances: { definitionId: number; parts: any[] }[] }[],
+    progressionMascots: (progressionXPData as any[]).map(m => m.Mascot as string),
     claimableRewardsById,
 
     // Event windows used by the claimable rewards - loaded from ScheduledEventDates.json

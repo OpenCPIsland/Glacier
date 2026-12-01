@@ -30,7 +30,8 @@ import { NOT_ENOUGH_COINS } from "../utils/counts.ts";
 router.get('/inventory/v1/equipment', (req, res) => {
     const { swid, username } = req.player;
     console.log(`[INVENTORY] ${username} requested equipment`);
-    
+
+    db.grantProgressionEquipment(username);
     const equipment = db.getEquipment(username);
     
     console.log(`[INVENTORY] Returning ${equipment.length} equipment items`);

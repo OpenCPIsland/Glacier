@@ -342,6 +342,15 @@ function initializeDatabase() {
         )
     `);
 
+    db.exec(`
+        CREATE TABLE IF NOT EXISTS progression_equipment_grants (
+            username TEXT NOT NULL,
+            level INTEGER NOT NULL,
+            PRIMARY KEY (username, level),
+            FOREIGN KEY (username) REFERENCES players(username) ON DELETE CASCADE
+        )
+    `);
+
     // Claimed reward IDs
     db.exec(`
         CREATE TABLE IF NOT EXISTS claimed_rewards (
@@ -1611,6 +1620,38 @@ function setMascotXP(username, mascotName, xpAmount) {
         INSERT INTO mascot_xp (username, mascot_name, xp_amount) VALUES (?, ?, ?)
         ON CONFLICT(username, mascot_name) DO UPDATE SET xp_amount = excluded.xp_amount
     `).run(username, mascotName, xpAmount);
+    grantProgressionEquipment(username);
+}
+
+function getProgressionLevel(username) {
+    const mascotXP = getMascotXP(username);
+    let level = 0;
+    for (const mascot of config.progressionMascots) {
+        const maxLevel = (config.mascotXPThresholds[mascot]?.length ?? 1) - 1;
+        level += Math.min(Math.floor((mascotXP[mascot] || 0) / 1_000_000), maxLevel);
+    }
+    return level;
+}
+
+function grantProgressionEquipment(username) {
+    getOrCreatePlayer(username);
+    const level = getProgressionLevel(username);
+    return inTransaction(() => {
+        const granted = [];
+        for (const unlock of config.progressionUnlockEquipment) {
+            if (unlock.Level > level) continue;
+            const claimed = db.prepare('INSERT OR IGNORE INTO progression_equipment_grants (username, level) VALUES (?, ?)').run(username, unlock.Level);
+            if (claimed.changes !== 1) continue;
+            const owned = new Set(getEquipment(username).map(e => e.definitionId));
+            for (const item of unlock.equipmentInstances) {
+                addEquipmentTemplate(username, item.definitionId);
+                if (owned.has(item.definitionId)) continue;
+                granted.push(addEquipmentInstance(username, item.definitionId, item.parts || []));
+                owned.add(item.definitionId);
+            }
+        }
+        return granted;
+    });
 }
 
 /**
@@ -3354,6 +3395,7 @@ export {
     getMascotXP,
     setMascotXP,
     addMascotXP,
+    grantProgressionEquipment,
     
     // Owned items
     addEquipmentTemplate,
