@@ -70,6 +70,7 @@ export class Session {
   // interacted with meanwhile, joined once the throw ends.
   throwChargingSince: number | undefined;
   pendingLobbyItem: number | undefined;
+  holidayTargetThrows: number[] = [];
   // Path of the last LOCAL object the player interacted with (l.a Interact).
   lastInteraction: string | undefined;
   // When this player last took an item from someone's tray (ms).
