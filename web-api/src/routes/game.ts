@@ -476,7 +476,7 @@ router.post('/game/v1/igloos/language/:language/players', (req, res) => {
     if (iglooOwnerId !== swid) {
         const owner = db.getPlayerBySwid(iglooOwnerId);
         if (!owner) return refuse('unknown owner');
-        const visibility = db.getIglooData(owner.username)?.visibility ?? 1;
+        const visibility = db.getIglooData(owner.username)?.visibility ?? 2;
         const isFriend = () => db.getMixFriendships(iglooOwnerId).some((f) => f.friendUserId === swid);
         if (visibility === 0) return refuse('private igloo');
         if (visibility !== 2 && !isFriend()) return refuse('friends-only igloo');
