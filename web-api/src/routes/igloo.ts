@@ -598,8 +598,9 @@ router.get('/igloo/v1/igloos/popular', (req, res) => {
     console.log(`[IGLOO] ${username} fetching popular igloos (lang=${language})`);
     
     // Public igloos with someone inside, busiest first: a list of
-    // IglooListItem { ownerData, iglooPopulation }.
-    const iglooList = db.getPopularIgloos(clientVersionOf(req)).map((igloo) => ({
+    // IglooListItem { ownerData, iglooPopulation }. Never the caller's own:
+    // the client copies ownerData over its own player's location.
+    const iglooList = db.getPopularIgloos(clientVersionOf(req), swid).map((igloo) => ({
         ownerData: buildOtherPlayerData(igloo.username, igloo.swid),
         iglooPopulation: getPopulationScale(igloo.count),
     }));

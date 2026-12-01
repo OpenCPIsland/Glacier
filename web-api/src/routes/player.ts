@@ -21,6 +21,7 @@
  * - POST /player/v1/id/online                  - GetOnlinePlayersBySwidsOperation
  */
 
+import { DEFAULT_WORLD, isIglooWorld, lastWorldOf } from "../utils/lastWorld.ts";
 import { checkName } from '../utils/names.ts';
 import express from "express";
 const router = express.Router();
@@ -233,7 +234,7 @@ function buildLocalPlayerData(username, swid) {
         iglooLayouts: {
             activeLayoutId: playerProgress.iglooData?.activeLayoutId || null,
             activeLayoutServerChangeNotification: 0, // NoServerChange
-            visibility: playerProgress.iglooData?.visibility ?? 2, // Default PRIVATE
+            visibility: playerProgress.iglooData?.visibility ?? 2, // Default PUBLIC
             layouts: playerProgress.iglooLayouts || []
         },
         
@@ -258,7 +259,7 @@ function buildLocalPlayerData(username, swid) {
  * @param {string} displayName - Player display name (optional, will look up if not provided)
  * @returns {object} OtherPlayerData response
  */
-export function buildOtherPlayerData(username, swid, displayName = null) {
+export function buildOtherPlayerData(username, swid, displayName = null, viewerSwid = null) {
     const playerProgress = db.getFullPlayerData(username);
     
     // Get display name from identity if not provided, with fallbacks
@@ -281,7 +282,10 @@ export function buildOtherPlayerData(username, swid, displayName = null) {
         // shows "in <room>" only when contentIdentifier equals the
         // viewer's own, and "unreachable" otherwise.
         onlineLocation = {
-            world: activeSession.world || 'Alpine',
+            // The client matches its own swid here and takes the world as the
+            // one to leave an igloo to, so players see their real world for
+            // themselves. Others see "Igloo".
+            world: viewerSwid === swid && isIglooWorld(activeSession.world) ? lastWorldOf(swid) : activeSession.world || DEFAULT_WORLD,
             language: 1,
             zoneId: {
                 name: activeSession.room_name,
@@ -657,7 +661,7 @@ router.get('/player/v1/id/:swid', (req, res) => {
     const playerInfo = db.getPlayerBySwid(targetSwid);
     
     if (playerInfo) {
-        res.json(buildOtherPlayerData(playerInfo.username, targetSwid, playerInfo.displayName));
+        res.json(buildOtherPlayerData(playerInfo.username, targetSwid, playerInfo.displayName, req.player?.swid));
     } else {
         // Return minimal data for unknown SWIDs
         res.json(buildUnknownPlayerData(targetSwid, null));
@@ -688,7 +692,7 @@ router.post('/player/v1/id', (req, res) => {
     const players = swids.map(swid => {
         const playerInfo = db.getPlayerBySwid(swid);
         if (playerInfo) {
-            return buildOtherPlayerData(playerInfo.username, swid, playerInfo.displayName);
+            return buildOtherPlayerData(playerInfo.username, swid, playerInfo.displayName, req.player?.swid);
         } else {
             return buildUnknownPlayerData(swid, null);
         }
@@ -712,7 +716,7 @@ router.get('/player/v1/name/:displayName', (req, res) => {
     const playerInfo = db.getPlayerByDisplayName(displayName);
     
     if (playerInfo) {
-        res.json(buildOtherPlayerData(playerInfo.username, playerInfo.swid, playerInfo.displayName));
+        res.json(buildOtherPlayerData(playerInfo.username, playerInfo.swid, playerInfo.displayName, req.player?.swid));
     } else {
         // Player not found - return minimal data with generated SWID
         const generatedSwid = `swid_${displayName.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
@@ -739,7 +743,7 @@ router.post('/player/v1/names', (req, res) => {
     const players = displayNames.map(name => {
         const playerInfo = db.getPlayerByDisplayName(name);
         if (playerInfo) {
-            return buildOtherPlayerData(playerInfo.username, playerInfo.swid, playerInfo.displayName);
+            return buildOtherPlayerData(playerInfo.username, playerInfo.swid, playerInfo.displayName, req.player?.swid);
         } else {
             const generatedSwid = `swid_${name.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
             return buildUnknownPlayerData(generatedSwid, name);
@@ -764,7 +768,7 @@ router.get('/player/v1/session/:sessionId', (req, res) => {
     const playerInfo = db.getPlayerBySessionId(sessionId);
     
     if (playerInfo) {
-        res.json(buildOtherPlayerData(playerInfo.username, playerInfo.swid, playerInfo.displayName));
+        res.json(buildOtherPlayerData(playerInfo.username, playerInfo.swid, playerInfo.displayName, req.player?.swid));
     } else {
         // Session not found - return empty data
         res.json(buildUnknownPlayerData(`session_${sessionId}`, null));
