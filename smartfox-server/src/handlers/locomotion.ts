@@ -8,6 +8,7 @@ import { handleLobbyInteraction, onThrowAction } from "../party-games/lobby.ts";
 import { onPartyGameAction, onPartyGamePlayerMoved } from "../party-games/manager.ts";
 import { onIslandTargetThrow } from "../island-targets/playground.ts";
 import { onLocomotion } from "../daily-tasks.ts";
+import { replaySeatsTo } from "../seat-replay.ts";
 import type { HandlerContext } from "./context.ts";
 
 // "l.a" - player movement, the most frequent packet. Echo "p" (position) and
@@ -40,6 +41,7 @@ export function handleLocomotionAction(innerParams: SFSObjectData, ctx: HandlerC
   // Used by validate.state and zone.player_location.
   const previous = ctx.session.lastPosition;
   ctx.session.lastPosition = position;
+  if (previous === undefined) replaySeatsTo(ctx);
   // The first position is the spawn point: the room is told the player arrived there.
   broadcastNewJoinerToRoom(ctx.session.roomName, ctx.session);
   // Crate Co targets: the server decides snowball hits from LaunchThrow.

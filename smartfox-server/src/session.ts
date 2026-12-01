@@ -61,8 +61,10 @@ export class Session {
   inferredLocomotionState: number | undefined;
   inferredAt: number[] | undefined;
   // Sitting or Zipline as shown to players who join later (shown-state.ts).
-  // sent: whether anyone has been given it.
-  shown: { state: number; at: number[]; since: number; sent: boolean } | undefined;
+  // path: the object's scene path. at: where the Interact was sent from. seat: where they sit, once known.
+  // sent: whether anyone has been given it. held: whether a "loc" was kept
+  // from the room because they stayed seated.
+  shown: { state: number; path: string; at: number[]; seat?: number[]; since: number; sent: boolean; held?: boolean } | undefined;
   // When the current snowball charge started (l.a ChargeThrow, ms), until
   // LaunchThrow or CancelThrow; and a party-game lobby item the player
   // interacted with meanwhile, joined once the throw ends.

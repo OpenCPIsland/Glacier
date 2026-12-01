@@ -15,8 +15,9 @@ import type { Session } from "./session.ts";
 const ACTION_MOVE = 0;
 const ACTION_JUMP = 1;
 const ACTION_TORPEDO = 5;
-const STATE_SITTING = 5;
+export const STATE_SITTING = 5;
 const STATE_ZIPLINE = 6;
+const STATE_SPRINTING = 8;
 
 // The trigger's own name, by capitalised word: "Position" isn't a "Sit", and
 // a food stand under PicnicArea isn't a seat.
@@ -25,9 +26,18 @@ const SEAT_NAME = /Sit(?![a-z])|Chair|Seat|Stool|Bench|Throne|Couch|HotTub|Towel
 // Moves this soon after the Interact are the penguin walking to the seat or
 // the zipline, not leaving it.
 const SETTLE_MS = 1500;
+// The same for a seat: the sit animation plays with the controls locked, and
+// one l.a follows when they unlock, from the seat itself and with whatever
+// direction the player was steering when they sat. The first l.a after this
+// is taken as where they sit; only steering away from there is leaving.
+const SEAT_SETTLE_MS = 2500;
 const STEER_MIN = 0.01;
 const STEP_MIN = 0.1;
+const SEAT_STEP_MIN = 0.4;
 const SEAT_LEAVE_DISTANCE = 2;
+// Until the seat's own position is known: a lifeguard chair is well above
+// where its Interact was sent from.
+const SEAT_REACH = 5;
 // Controls are locked for the whole ride, so no l.a arrives from far away
 // until it's over. Nobody rides longer than the maximum.
 const ZIPLINE_LEAVE_DISTANCE = 4;
@@ -56,10 +66,24 @@ export function endShownState(session: Session, broadcast = true): void {
   const s = session.shown;
   if (!s) return;
   session.shown = undefined;
-  if (!broadcast || !s.sent) return;
+  if (!broadcast || !(s.sent || s.held)) return;
   const v = new SFSArrayWriter().putUtfString("loc").putVariableType("int").putInt(session.locomotionState).putBool(false);
   const packet = encodePacket(0, 12, new SFSObjectWriter().putInt("u", session.userId).putSFSArray("vl", new SFSArrayWriter().putSFSArray(v)));
   for (const entry of getByRoomExcluding(session.roomName, session.userId)) entry.send(packet);
+}
+
+// Whether a "loc" the client just sent leaves the player sitting. Sitting down
+// resets the controls, which ends a sprint ("loc" Default, the same as
+// standing up sends) while the controls are still locked; sprint on its own
+// doesn't stand anyone up. Then the room isn't given the "loc" (clients make
+// the penguin run on it) until the seat is left.
+export function holdsSeat(session: Session, loc: number, now = Date.now()): boolean {
+  const s = session.shown;
+  if (!s || s.state !== STATE_SITTING) return false;
+  const settling = now - s.since < SETTLE_MS;
+  if (loc !== STATE_SPRINTING && !(loc === 0 && (settling || session.locomotionState === STATE_SPRINTING))) return false;
+  s.held = true;
+  return true;
 }
 
 // One l.a. `interacted` is the LOCAL object's path for an Interact, and
@@ -77,14 +101,34 @@ export function trackShownState(
   if (interacted !== undefined) {
     endShownState(session);
     const state = stateOf(interacted, inferred);
-    if (state !== undefined) session.shown = { state, at: position, since: now, sent: false };
+    if (state !== undefined) session.shown = { state, path: interacted, at: position, since: now, sent: false };
     return;
   }
   const s = session.shown;
   if (!s) return;
   const moved = dist(position, s.at);
   if (action === ACTION_JUMP || action === ACTION_TORPEDO) return endShownState(session);
-  if (moved > (s.state === STATE_ZIPLINE ? ZIPLINE_LEAVE_DISTANCE : SEAT_LEAVE_DISTANCE)) return endShownState(session);
+  if (s.state === STATE_SITTING) return trackSeat(session, s, moved, position, direction, action, now);
+  if (moved > ZIPLINE_LEAVE_DISTANCE) return endShownState(session);
   const steering = direction !== undefined && Math.hypot(...direction) > STEER_MIN;
   if (action === ACTION_MOVE && steering && previous !== undefined && dist(previous, position) > STEP_MIN && now - s.since >= SETTLE_MS) endShownState(session);
+}
+
+function trackSeat(
+  session: Session,
+  s: NonNullable<Session["shown"]>,
+  moved: number,
+  position: number[],
+  direction: number[] | undefined,
+  action: number,
+  now: number,
+): void {
+  if (s.seat === undefined) {
+    if (moved > SEAT_REACH) return endShownState(session);
+    if (now - s.since >= SEAT_SETTLE_MS) s.seat = position;
+    return;
+  }
+  const away = dist(position, s.seat);
+  const steering = action === ACTION_MOVE && direction !== undefined && Math.hypot(...direction) > STEER_MIN;
+  if (away > SEAT_LEAVE_DISTANCE || (steering && away > SEAT_STEP_MIN)) endShownState(session);
 }
