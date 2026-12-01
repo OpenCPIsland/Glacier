@@ -12,6 +12,7 @@ import { chmodSync } from "fs";
 import { createHash, randomBytes } from "node:crypto";
 import { parseJson, stringifyJson } from "./lib/bigJson.ts";
 import config from "./config.ts";
+import { DEFAULT_WORLD } from "./utils/lastWorld.ts";
 
 // Database file path. ICEBERG_DB_PATH lets tools (tools/mod.ts --db) open
 // another database through this module.
@@ -417,7 +418,7 @@ function initializeDatabase() {
     db.exec(`
         CREATE TABLE IF NOT EXISTS igloo_data (
             username TEXT PRIMARY KEY,
-            visibility INTEGER DEFAULT 1,
+            visibility INTEGER DEFAULT 2,
             active_layout_id INTEGER,
             max_igloo_layouts INTEGER DEFAULT 3,
             FOREIGN KEY (username) REFERENCES players(username) ON DELETE CASCADE
@@ -1432,7 +1433,7 @@ function getActiveSessionsByRoom(clientVersion = null) {
 /**
  * Players online per world and room, for the caller's client version (rooms
  * are split by version). Players in igloos have the world "Igloo". Sessions
- * from before worlds were stored have no world; they were all in Alpine.
+ * from before worlds were stored have no world; they count as the default one.
  * @returns {{world: string, room: string, count: number}[]}
  */
 function getActiveSessionsByWorldAndRoom(clientVersion) {
@@ -1441,7 +1442,7 @@ function getActiveSessionsByWorldAndRoom(clientVersion) {
         WHERE ${ONLINE_SQL} AND room_name IS NOT NULL AND COALESCE(client_version, ?) = ?
         GROUP BY world, room_name
     `).all(SESSION_ONLINE_WINDOW, SESSION_CONNECT_GRACE, config.content.clientVersion, clientVersion);
-    return rows.map(row => ({ world: row.world || 'Alpine', room: row.room, count: row.count }));
+    return rows.map(row => ({ world: row.world || DEFAULT_WORLD, room: row.room, count: row.count }));
 }
 
 /**
@@ -2391,7 +2392,7 @@ function getIglooData(username) {
     if (!row) {
         // Return default igloo data
         return {
-            visibility: 1,
+            visibility: 2,
             activeLayoutId: null,
             activeLayout: null,
             maxIglooLayouts: 3
@@ -2426,7 +2427,7 @@ function saveIglooData(username, iglooData) {
             max_igloo_layouts = excluded.max_igloo_layouts
     `).run(
         username,
-        iglooData.visibility !== undefined ? iglooData.visibility : 1,
+        iglooData.visibility !== undefined ? iglooData.visibility : 2,
         iglooData.activeLayoutId || null,
         iglooData.maxIglooLayouts || 3
     );
@@ -2621,9 +2622,10 @@ function getIglooPopulations(clientVersion = null) {
 /**
  * Public igloos, busiest first; then the empty ones, most recently decorated
  * first, so the list isn't empty whenever nobody happens to be in an igloo.
+ * @param {string} exceptSwid - The player asking, whose own igloo is left out
  * @returns {{ swid: string, username: string, displayName: string, count: number }[]}
  */
-function getPopularIgloos(clientVersion = null, limit = 50) {
+function getPopularIgloos(clientVersion = null, exceptSwid = '', limit = 50) {
     return db.prepare(`
         SELECT i.swid AS swid, i.username AS username, i.display_name AS displayName,
             (SELECT COUNT(*) FROM player_sessions s
@@ -2634,10 +2636,10 @@ function getPopularIgloos(clientVersion = null, limit = 50) {
         FROM igloo_data d
         JOIN player_identity i ON i.username = d.username
         LEFT JOIN igloo_layouts l ON l.layout_id = d.active_layout_id AND l.username = d.username
-        WHERE d.visibility = 2
+        WHERE d.visibility = 2 AND i.swid != ?
         ORDER BY count DESC, modified DESC, i.username
         LIMIT ?
-    `).all(SESSION_ONLINE_WINDOW, SESSION_CONNECT_GRACE, clientVersion, config.content.clientVersion, clientVersion, limit);
+    `).all(SESSION_ONLINE_WINDOW, SESSION_CONNECT_GRACE, clientVersion, config.content.clientVersion, clientVersion, exceptSwid, limit);
 }
 
 // ========== REFERRAL OPERATIONS ==========

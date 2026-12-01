@@ -179,7 +179,7 @@ function handleUpdateIglooData(req, res) {
     
     // Get current igloo data
     let iglooData = db.getIglooData ? db.getIglooData(username) : {
-        visibility: 1, // Public by default
+        visibility: 2, // Public by default
         activeLayoutId: null,
         activeLayout: null,
         maxIglooLayouts: 3
@@ -598,8 +598,9 @@ router.get('/igloo/v1/igloos/popular', (req, res) => {
     console.log(`[IGLOO] ${username} fetching popular igloos (lang=${language})`);
     
     // Public igloos with someone inside, busiest first: a list of
-    // IglooListItem { ownerData, iglooPopulation }.
-    const iglooList = db.getPopularIgloos(clientVersionOf(req)).map((igloo) => ({
+    // IglooListItem { ownerData, iglooPopulation }. Never the caller's own:
+    // the client copies ownerData over its own player's location.
+    const iglooList = db.getPopularIgloos(clientVersionOf(req), swid).map((igloo) => ({
         ownerData: buildOtherPlayerData(igloo.username, igloo.swid),
         iglooPopulation: getPopulationScale(igloo.count),
     }));
@@ -651,7 +652,7 @@ router.post('/igloo/v1/igloos/populations/zoneIds', (req, res) => {
         if (!inside.has(ownerSwid) || ownerSwid === swid) return true;
         const owner = db.getPlayerBySwid(ownerSwid);
         if (!owner) return false;
-        const visibility = db.getIglooData(owner.username)?.visibility ?? 1;
+        const visibility = db.getIglooData(owner.username)?.visibility ?? 2;
         if (visibility === 2) return true;
         return visibility === 1 && db.getMixFriendships(ownerSwid).some((f) => f.friendUserId === swid);
     };

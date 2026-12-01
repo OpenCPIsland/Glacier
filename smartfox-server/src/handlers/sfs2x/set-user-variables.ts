@@ -12,7 +12,7 @@ import { getByRoomExcluding } from "../../session-registry.ts";
 import { extractRawJsonValue, fitsBytes, getUtfString, isOutfitJson, MAX_OUTFIT_BYTES } from "../../wire-helpers.ts";
 import { handleClientConChanged, type EquippedObject } from "../consumables.ts";
 import { onPlayerStateChanged } from "../../daily-tasks.ts";
-import { endShownState } from "../../shown-state.ts";
+import { endShownState, holdsSeat } from "../../shown-state.ts";
 import type { HandlerContext } from "../context.ts";
 import { refreshAppearance, variableEntry } from "../../appearance.ts";
 import { isOwnerHiddenVariable } from "../../user-variables.ts";
@@ -40,6 +40,9 @@ export function handleSetUserVariables(params: SFSObjectData, ctx: HandlerContex
     // A signed player's outfit, colour and tube come from the web API's record.
     if (saved.asked) void refreshAppearance(ctx.session, ctx.send, "variable set by the client");
     if (vl.value.length === 0) return;
+    // Decided before trackLocomotionState replaces the old "loc".
+    const loc = locOf(vl.value);
+    const keepsSeat = loc !== undefined && holdsSeat(ctx.session, loc);
     // While the server has "con_prop" set (a held tray or taken item), a
     // "con" change alone reads as a new PlayerHeldItem on every client,
     // the sender's included. handleClientConChanged sends the change
@@ -53,13 +56,18 @@ export function handleSetUserVariables(params: SFSObjectData, ctx: HandlerContex
       if (own.length > 0) {
         ctx.send(own.length === echoed.length ? packet : encodePacket(0, 12, new SFSObjectWriter().putInt("u", ctx.session.userId).putRaw("vl", { type: SFSDataType.SFS_ARRAY, value: own })));
       }
-      for (const entry of getByRoomExcluding(ctx.session.roomName, ctx.session.userId)) entry.send(packet);
+      // A "loc" that leaves the player on their seat goes to nobody else.
+      const rest = keepsSeat ? echoed.filter((v) => locOf([v]) === undefined) : echoed;
+      if (rest.length > 0) {
+        const others = rest.length === echoed.length ? packet : encodePacket(0, 12, new SFSObjectWriter().putInt("u", ctx.session.userId).putRaw("vl", { type: SFSDataType.SFS_ARRAY, value: rest }));
+        for (const entry of getByRoomExcluding(ctx.session.roomName, ctx.session.userId)) entry.send(others);
+      }
       console.log(`[${new Date().toISOString()}] ${ctx.peer} <- set user variables broadcast (u=${ctx.session.userId})`);
     }
     // After the echo, so any follow-up (con.partial, clearing con_prop)
     // arrives after the client's own change.
     trackEquippedConsumable(vl.value, ctx);
-    trackLocomotionState(vl.value, ctx);
+    trackLocomotionState(vl.value, ctx, keepsSeat);
     // Outfit, colour, tube and locomotion state feed daily-challenge switches.
     onPlayerStateChanged(ctx.session);
   } else {
@@ -136,14 +144,25 @@ function trackEquippedConsumable(vars: SFSValue[], ctx: HandlerContext): void {
   }
 }
 
+/** The "loc" among these variables (0 for NULL), if there is one. */
+function locOf(vars: SFSValue[]): number | undefined {
+  for (const v of vars) {
+    if (v.type !== SFSDataType.SFS_ARRAY) continue;
+    const [name, , value] = v.value;
+    if (name?.type === SFSDataType.UTF_STRING && name.value === "loc") return typeof value?.value === "number" ? value.value : 0;
+  }
+  return undefined;
+}
+
 // "loc": PlayerStateService.SetLocomotionState sends the
 // Domain.LocomotionState byte, or NULL for Default.
-function trackLocomotionState(vars: SFSValue[], ctx: HandlerContext): void {
+function trackLocomotionState(vars: SFSValue[], ctx: HandlerContext, keepsSeat: boolean): void {
   for (const v of vars) {
     if (v.type !== SFSDataType.SFS_ARRAY) continue;
     const [name, , value] = v.value;
     if (name?.type !== SFSDataType.UTF_STRING || name.value !== "loc") continue;
     ctx.session.locomotionState = typeof value?.value === "number" ? value.value : 0;
+    if (keepsSeat) continue;
     // Standing up or getting off a zipline swaps the controller back, which
     // sends "loc" Default: whatever was inferred is over.
     ctx.session.inferredLocomotionState = undefined;
