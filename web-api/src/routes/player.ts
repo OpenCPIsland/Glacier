@@ -233,7 +233,7 @@ function buildLocalPlayerData(username, swid) {
         iglooLayouts: {
             activeLayoutId: playerProgress.iglooData?.activeLayoutId || null,
             activeLayoutServerChangeNotification: 0, // NoServerChange
-            visibility: playerProgress.iglooData?.visibility ?? 0, // Default PRIVATE
+            visibility: playerProgress.iglooData?.visibility ?? 2, // Default PRIVATE
             layouts: playerProgress.iglooLayouts || []
         },
         
