@@ -13351,7 +13351,7 @@
        {
         "active": true,
         "children": [],
-        "latch": true,
+        "latch": false,
         "parameters": {
          "colliders": [
           {
@@ -13447,7 +13447,7 @@
        {
         "active": true,
         "children": [],
-        "latch": true,
+        "latch": false,
         "parameters": {
          "colliders": [
           {
@@ -13543,7 +13543,7 @@
        {
         "active": true,
         "children": [],
-        "latch": true,
+        "latch": false,
         "parameters": {
          "colliders": [
           {
@@ -13639,7 +13639,7 @@
        {
         "active": true,
         "children": [],
-        "latch": true,
+        "latch": false,
         "parameters": {
          "colliders": [
           {
@@ -13745,7 +13745,7 @@
        {
         "active": true,
         "children": [],
-        "latch": true,
+        "latch": false,
         "parameters": {
          "colliders": [
           {
@@ -13831,7 +13831,7 @@
        {
         "active": true,
         "children": [],
-        "latch": true,
+        "latch": false,
         "parameters": {
          "colliders": [
           {
@@ -13927,7 +13927,7 @@
        {
         "active": true,
         "children": [],
-        "latch": true,
+        "latch": false,
         "parameters": {
          "colliders": [
           {
