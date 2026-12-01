@@ -179,7 +179,7 @@ function handleUpdateIglooData(req, res) {
     
     // Get current igloo data
     let iglooData = db.getIglooData ? db.getIglooData(username) : {
-        visibility: 1, // Public by default
+        visibility: 2, // Public by default
         activeLayoutId: null,
         activeLayout: null,
         maxIglooLayouts: 3
@@ -651,7 +651,7 @@ router.post('/igloo/v1/igloos/populations/zoneIds', (req, res) => {
         if (!inside.has(ownerSwid) || ownerSwid === swid) return true;
         const owner = db.getPlayerBySwid(ownerSwid);
         if (!owner) return false;
-        const visibility = db.getIglooData(owner.username)?.visibility ?? 1;
+        const visibility = db.getIglooData(owner.username)?.visibility ?? 2;
         if (visibility === 2) return true;
         return visibility === 1 && db.getMixFriendships(ownerSwid).some((f) => f.friendUserId === swid);
     };
