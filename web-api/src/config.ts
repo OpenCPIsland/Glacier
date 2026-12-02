@@ -58,11 +58,12 @@ console.log(`[CONFIG] Loaded ${claimableRewardsData.length} claimable reward def
 
 // ScheduledEventDates.json: DateDefinitionKey id -> window in epoch ms.
 // Each ClaimableReward.json entry points at one through DateDefinitionKey.Id.
-const scheduledEventDates: Record<number, { start: number; end: number }> = {};
+const scheduledEventDates: Record<number, { start: number; end: number; recurring: boolean }> = {};
 for (const e of scheduledEventDatesData as any[]) {
     scheduledEventDates[e.Id] = {
         start: Number(e.Dates?.StartDate?.TimeStampInMilliseconds) || 0,
-        end: Number(e.Dates?.EndDate?.TimeStampInMilliseconds) || 0
+        end: Number(e.Dates?.EndDate?.TimeStampInMilliseconds) || 0,
+        recurring: e.Recurring !== false
     };
 }
 // ClaimableReward.json: reward Id (the id the client claims with) -> definition.
