@@ -399,6 +399,22 @@ export async function fetchParty(): Promise<PartyState | null> {
   }
 }
 
+export async function clearCFCDonations(): Promise<number | null> {
+  try {
+    const res = await fetch(`${WEBAPI_INTERNAL_URL}/api/internal/cfc-clear`, {
+      method: "POST",
+      headers: internalHeaders(),
+      body: "{}",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => null)) as { cleared?: unknown } | null;
+    return typeof json?.cleared === "number" ? json.cleared : 0;
+  } catch {
+    return null;
+  }
+}
+
 export type PartyOverrideResult =
   | { ok: true; state: PartyState }
   | { ok: false; reason: "unknown-party" | "bad-mode" | "error"; valid?: string[] };
