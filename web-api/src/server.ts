@@ -435,6 +435,17 @@ app.post('/api/internal/unmute', express.json(), (req, res) => {
  * in case when that matches only one account. Returns
  * { success, username, role }; 409 for STAFF_ADMINS accounts.
  */
+app.post('/api/internal/cfc-clear', express.json(), (req, res) => {
+    if (!isInternalRequest(req)) return res.status(403).json({ error: 'Forbidden' });
+    try {
+        const cleared = db.clearCFCDonations();
+        res.json({ success: true, cleared });
+    } catch (error) {
+        console.error('[INTERNAL-API] Error clearing CFC donations:', error);
+        res.status(500).json({ error: 'Internal error' });
+    }
+});
+
 app.post('/api/internal/set-role', express.json(), (req, res) => {
     if (!isInternalRequest(req)) return res.status(403).json({ error: 'Forbidden' });
     const { username, role } = req.body ?? {};

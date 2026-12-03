@@ -1604,6 +1604,14 @@ function getCFCTotal() {
     return row?.total ?? 0;
 }
 
+function clearCFCDonations() {
+    return db.transaction(() => {
+        const total = getCFCTotal();
+        db.prepare('DELETE FROM cfc_donations').run();
+        return total;
+    })();
+}
+
 // ========== MASCOT XP OPERATIONS ==========
 
 /**
@@ -3396,6 +3404,7 @@ export {
     getCFCContribution,
     addCFCContribution,
     getCFCTotal,
+    clearCFCDonations,
     hasEmotePack,
     
     // Mascot XP
