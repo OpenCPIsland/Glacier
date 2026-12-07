@@ -464,17 +464,27 @@ function initializeDatabase() {
             username TEXT NOT NULL UNIQUE,
             display_name TEXT,
             password_hash TEXT,
+            email TEXT,
+            parent_email TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (username) REFERENCES players(username) ON DELETE CASCADE
         )
     `);
 
-    // Check if password_hash column exists in player_identity (for existing databases)
+    // Check if password_hash, email, parent_email columns exist in player_identity (for existing databases)
     const columns = db.query("PRAGMA table_info(player_identity)").all() as { name: string }[];
-    const hasPasswordHash = columns.some(c => c.name === 'password_hash');
-    if (!hasPasswordHash) {
+    const colNames = new Set(columns.map(c => c.name));
+    if (!colNames.has('password_hash')) {
         console.log('[DATABASE] Adding password_hash column to player_identity table');
         db.exec('ALTER TABLE player_identity ADD COLUMN password_hash TEXT');
+    }
+    if (!colNames.has('email')) {
+        console.log('[DATABASE] Adding email column to player_identity table');
+        db.exec('ALTER TABLE player_identity ADD COLUMN email TEXT');
+    }
+    if (!colNames.has('parent_email')) {
+        console.log('[DATABASE] Adding parent_email column to player_identity table');
+        db.exec('ALTER TABLE player_identity ADD COLUMN parent_email TEXT');
     }
 
     // Active sessions - maps session IDs to players
@@ -561,6 +571,19 @@ function initializeDatabase() {
             console.log(`[DATABASE] Hashed ${plain.length} stored login tokens`);
         }
     }
+
+    // Password reset tokens - single-use SHA-256 hashed tokens for email resets
+    db.exec(`
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            token_hash TEXT PRIMARY KEY,
+            swid TEXT NOT NULL,
+            email TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (swid) REFERENCES player_identity(swid) ON DELETE CASCADE
+        )
+    `);
 
     // Guest controller API keys
     db.exec(`
@@ -776,11 +799,6 @@ function initializeDatabase() {
             nickname TEXT NOT NULL,
             PRIMARY KEY (swid, thread_id)
         );
-        -- The default group chats (services/mixLobby.ts).
-        CREATE TABLE IF NOT EXISTS mix_lobbies (
-            thread_id INTEGER PRIMARY KEY,
-            number INTEGER NOT NULL UNIQUE
-        );
         CREATE INDEX IF NOT EXISTS idx_mix_chat_members_swid ON mix_chat_members(swid);
         CREATE INDEX IF NOT EXISTS idx_mix_chat_messages_thread_seq ON mix_chat_messages(thread_id, seq);
     `);
@@ -910,6 +928,10 @@ function initializeDatabase() {
         CREATE INDEX IF NOT EXISTS idx_catalog_username ON catalog_submissions(username);
         CREATE INDEX IF NOT EXISTS idx_player_identity_username ON player_identity(username);
         CREATE INDEX IF NOT EXISTS idx_player_identity_display_name ON player_identity(display_name);
+        CREATE INDEX IF NOT EXISTS idx_player_identity_email ON player_identity(email COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS idx_player_identity_parent_email ON player_identity(parent_email COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_swid ON password_reset_tokens(swid);
+        CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires_at ON password_reset_tokens(expires_at);
         CREATE INDEX IF NOT EXISTS idx_player_sessions_swid ON player_sessions(swid);
         CREATE INDEX IF NOT EXISTS idx_igloo_layouts_username ON igloo_layouts(username);
         CREATE INDEX IF NOT EXISTS idx_decoration_inventory_username ON decoration_inventory(username);
@@ -1047,14 +1069,16 @@ function getPlayerBySwid(swid) {
     return {
         swid: row.swid,
         username: row.username,
-        displayName: displayName
+        displayName: displayName,
+        email: row.email ?? null,
+        parentEmail: row.parent_email ?? null
     };
 }
 
 /**
  * Get player info by display name
  * @param {string} displayName - The player's display name
- * @returns {object|null} { swid, username, displayName } or null if not found
+ * @returns {object|null} { swid, username, displayName, email, parentEmail } or null if not found
  */
 function getPlayerByDisplayName(displayName) {
     // First try exact match on display_name
@@ -1077,7 +1101,9 @@ function getPlayerByDisplayName(displayName) {
     return {
         swid: row.swid,
         username: row.username,
-        displayName: resolvedDisplayName
+        displayName: resolvedDisplayName,
+        email: row.email ?? null,
+        parentEmail: row.parent_email ?? null
     };
 }
 
@@ -1206,6 +1232,123 @@ function setPlayerPassword(swid, passwordHash) {
 function getPlayerPassword(swid) {
     const row = db.prepare('SELECT password_hash FROM player_identity WHERE swid = ?').get(swid);
     return row?.password_hash;
+}
+
+/**
+ * Store or update email and/or parentEmail on player_identity.
+ * Undefined fields are left unchanged; empty strings are stored as null.
+ */
+function setPlayerEmails(swid, emails: { email?: string | null; parentEmail?: string | null }) {
+    const norm = (v: string | null) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
+    if (emails.email !== undefined) {
+        db.prepare('UPDATE player_identity SET email = ? WHERE swid = ?').run(norm(emails.email), swid);
+    }
+    if (emails.parentEmail !== undefined) {
+        db.prepare('UPDATE player_identity SET parent_email = ? WHERE swid = ?').run(norm(emails.parentEmail), swid);
+    }
+}
+
+/**
+ * Look up a player for password recovery by displayName, username, email, or parentEmail.
+ */
+function getPlayerByRecoveryLookup(lookupValue: string) {
+    const q = typeof lookupValue === 'string' ? lookupValue.trim() : '';
+    if (!q) return null;
+    const row =
+        db.prepare('SELECT * FROM player_identity WHERE display_name = ? COLLATE NOCASE').get(q) ||
+        db.prepare('SELECT * FROM player_identity WHERE username = ? COLLATE NOCASE').get(q) ||
+        db.prepare('SELECT * FROM player_identity WHERE email = ? COLLATE NOCASE').get(q) ||
+        db.prepare('SELECT * FROM player_identity WHERE parent_email = ? COLLATE NOCASE').get(q);
+    if (!row) return null;
+    return {
+        swid: row.swid,
+        username: row.username,
+        displayName: row.display_name || row.username,
+        email: row.email ?? null,
+        parentEmail: row.parent_email ?? null
+    };
+}
+
+/**
+ * Create a single-use password reset token for a player.
+ * Replaces any older unused tokens for that SWID. Returns the raw token.
+ */
+function createPasswordResetToken(swid: string, email: string, ttlMinutes = 30) {
+    const rawToken = randomBytes(32).toString('base64url');
+    const tokenHash = hashToken(rawToken);
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60_000).toISOString();
+    db.transaction(() => {
+        db.prepare('DELETE FROM password_reset_tokens WHERE swid = ? AND used_at IS NULL').run(swid);
+        db.prepare(`
+            INSERT INTO password_reset_tokens (token_hash, swid, email, expires_at)
+            VALUES (?, ?, ?, ?)
+        `).run(tokenHash, swid, email, expiresAt);
+    })();
+    return rawToken;
+}
+
+/**
+ * Look up an active (unused, unexpired) password reset token.
+ */
+function getPasswordResetToken(rawToken: string) {
+    if (typeof rawToken !== 'string' || !rawToken) return null;
+    const row = db.prepare(`
+        SELECT t.swid, t.email, t.expires_at, i.username, i.display_name
+        FROM password_reset_tokens t
+        JOIN player_identity i ON i.swid = t.swid
+        WHERE t.token_hash = ? AND t.used_at IS NULL AND datetime(t.expires_at) > datetime('now')
+    `).get(hashToken(rawToken));
+    if (!row) return null;
+    return {
+        swid: row.swid,
+        email: row.email,
+        expiresAt: row.expires_at,
+        username: row.username,
+        displayName: row.display_name || row.username
+    };
+}
+
+/**
+ * Atomically consume a password reset token, update the account password,
+ * and revoke active guest-controller and Mix sessions for that SWID.
+ */
+function consumePasswordResetToken(rawToken: string, newPasswordHash: string): boolean {
+    if (typeof rawToken !== 'string' || !rawToken) return false;
+    const tokenHash = hashToken(rawToken);
+    return db.transaction(() => {
+        const row = db.prepare(`
+            SELECT swid FROM password_reset_tokens
+            WHERE token_hash = ? AND used_at IS NULL AND datetime(expires_at) > datetime('now')
+        `).get(tokenHash);
+        if (!row) return false;
+
+        const marked = db.prepare(`
+            UPDATE password_reset_tokens
+            SET used_at = CURRENT_TIMESTAMP
+            WHERE token_hash = ? AND used_at IS NULL AND datetime(expires_at) > datetime('now')
+        `).run(tokenHash);
+        if (marked.changes === 0) return false;
+
+        db.prepare('UPDATE player_identity SET password_hash = ? WHERE swid = ?').run(newPasswordHash, row.swid);
+        db.prepare('DELETE FROM guest_controller_tokens WHERE swid = ?').run(row.swid);
+        db.prepare('DELETE FROM mix_user_sessions WHERE swid = ?').run(row.swid);
+        db.prepare('DELETE FROM password_reset_tokens WHERE swid = ? AND used_at IS NULL').run(row.swid);
+        return true;
+    })();
+}
+
+/**
+ * Delete expired password reset tokens (and used tokens older than 1 day).
+ */
+function cleanupExpiredPasswordResetTokens() {
+    const result = db.prepare(`
+        DELETE FROM password_reset_tokens
+        WHERE datetime(expires_at) <= datetime('now')
+           OR (used_at IS NOT NULL AND datetime(used_at, '+1 day') <= datetime('now'))
+    `).run();
+    if (result.changes > 0) {
+        console.log(`[DATABASE] Cleaned up ${result.changes} expired password reset tokens`);
+    }
 }
 
 /**
@@ -3374,6 +3517,12 @@ export {
     isDisplayNameTaken,
     setPlayerPassword,
     getPlayerPassword,
+    setPlayerEmails,
+    getPlayerByRecoveryLookup,
+    createPasswordResetToken,
+    getPasswordResetToken,
+    consumePasswordResetToken,
+    cleanupExpiredPasswordResetTokens,
     registerPlayerSession,
     getOnlinePlayerSwids,
     cleanupExpiredSessions,

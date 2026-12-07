@@ -99,6 +99,16 @@ const config = {
         httpsPort: 8443
     },
 
+publicBaseUrl: 'https://yoururl.com',
+smtp: {
+    host: 'your.host.com',
+    port: 1234,
+    secure: true,
+    user: 'USERNAME',
+    pass: 'API-KEY',   // your API key
+    from: 'Club Penguin Island <noreply@yoururl.com>'
+},
+
     // Disney Mix app support (docs/MIX_API.md section 2).
     mix: {
         // Version the cpipe manifest gives the boot config file

@@ -15,6 +15,7 @@ import { logSafe, logUrl } from "../utils/logSafe.ts";
 import { hashPassword, verifyPassword, MIN_PASSWORD, MAX_PASSWORD } from '../utils/passwords.ts';
 import { rateLimit, accountFailureLimit, clientAddress } from '../utils/rateLimit.ts';
 import { checkName } from '../utils/names.ts';
+import { normalizeEmail, isValidEmail, buildResetUrl, resetTokenTtlMinutes, deliverPasswordResetEmail } from '../services/passwordReset.ts';
 import express from "express";
 const router = express.Router();
 import * as db from "../database.ts";
@@ -101,6 +102,8 @@ const loginLimit = rateLimit({ name: 'login', envVar: 'AUTH_LOGIN_PER_MIN', defa
 const registerLimit = rateLimit({ name: 'register', envVar: 'AUTH_REGISTER_PER_HOUR', defaultLimit: 5, windowMs: 3_600_000, onLimited: tooMany });
 const accountFails = accountFailureLimit();
 const apiKeyLimit = rateLimit({ name: 'api-key', envVar: 'AUTH_APIKEY_PER_MIN', defaultLimit: 30, windowMs: 60_000, onLimited: tooMany });
+const recoverRateLimited = (res) => res.status(400).json(buildError('NOTIFICATION', 'RATE_LIMITED'));
+const recoverLimit = rateLimit({ name: 'recover-password', envVar: 'AUTH_RECOVER_PER_15MIN', defaultLimit: 10, windowMs: 15 * 60_000, onLimited: recoverRateLimited });
 
 function buildError(keyCategory, errorCode, inputName = null, message = null) {
     return {
@@ -376,12 +379,12 @@ router.post('/jgc/v5/client/:clientId/guest/login', loginLimit, authenticateApiK
             profile: {
                 swid: swid,
                 username: playerInfo?.username || loginValue,
-                email: loginValue.includes('@') ? loginValue : null,
+                email: playerInfo?.email ?? (loginValue.includes('@') ? loginValue : null),
                 emailVerified: true,
                 firstName: null,
                 lastName: null,
                 middleName: null,
-                parentEmail: null,
+                parentEmail: playerInfo?.parentEmail ?? null,
                 parentEmailVerified: false,
                 dateOfBirth: null,
                 ageBand: 'ADULT',
@@ -509,6 +512,15 @@ router.post('/jgc/v5/client/:clientId/guest/register', registerLimit, authentica
         return res.status(400).json(buildError('REGISTER', 'INUSE_VALUE', 'profile.username', 'The username already exists in the system.'));
     }
 
+    const email = normalizeEmail(profile?.email);
+    const parentEmail = normalizeEmail(profile?.parentEmail);
+    if (email && !isValidEmail(email)) {
+        return res.status(400).json(buildError('REGISTER', 'EMAIL_INVALID', 'profile.email', 'Email format is invalid'));
+    }
+    if (parentEmail && !isValidEmail(parentEmail)) {
+        return res.status(400).json(buildError('REGISTER', 'EMAIL_INVALID', 'profile.parentEmail', 'Parent email format is invalid'));
+    }
+
     // Generate SWID for new user
     const swid = generateSwid();
     
@@ -537,6 +549,13 @@ router.post('/jgc/v5/client/:clientId/guest/register', registerLimit, authentica
     if (proposed) {
         db.setPlayerDisplayName(swid, proposed);
     }
+
+    if (email || parentEmail) {
+        db.setPlayerEmails(swid, {
+            ...(email ? { email } : {}),
+            ...(parentEmail ? { parentEmail } : {})
+        });
+    }
     
     db.bindGuestApiKey(req.guestApiKey.apiKey, swid);
 
@@ -553,12 +572,12 @@ router.post('/jgc/v5/client/:clientId/guest/register', registerLimit, authentica
         profile: {
             swid: swid,
             username: username,
-            email: profile?.email || null,
+            email: email,
             emailVerified: false,
             firstName: profile?.firstName || null,
             lastName: profile?.lastName || null,
             middleName: null,
-            parentEmail: profile?.parentEmail || null,
+            parentEmail: parentEmail,
             parentEmailVerified: false,
             dateOfBirth: null,
             ageBand: 'ADULT',
@@ -783,12 +802,12 @@ router.get('/jgc/v5/client/:clientId/guest/:swid', authenticateBearer, (req, res
         profile: {
             swid: swid,
             username: playerInfo.username,
-            email: null,
+            email: playerInfo.email ?? null,
             emailVerified: true,
             firstName: null,
             lastName: null,
             middleName: null,
-            parentEmail: null,
+            parentEmail: playerInfo.parentEmail ?? null,
             parentEmailVerified: false,
             dateOfBirth: null,
             ageBand: 'ADULT',
@@ -834,6 +853,21 @@ router.post('/jgc/v5/client/:clientId/guest/:swid', authenticateBearer, (req, re
     if (displayName?.proposedDisplayName && !db.setPlayerDisplayName(swid, displayName.proposedDisplayName)) {
         return res.status(400).json(buildError('PROFILE', 'INUSE_VALUE', 'displayName.proposedDisplayName', 'The display name already exists in the system.'));
     }
+
+    const emailUpdate = normalizeEmail(profile?.email);
+    const parentEmailUpdate = normalizeEmail(profile?.parentEmail);
+    if (profile?.email !== undefined && emailUpdate !== null && !isValidEmail(emailUpdate)) {
+        return res.status(400).json(buildError('PROFILE', 'EMAIL_INVALID', 'profile.email', 'Email format is invalid'));
+    }
+    if (profile?.parentEmail !== undefined && parentEmailUpdate !== null && !isValidEmail(parentEmailUpdate)) {
+        return res.status(400).json(buildError('PROFILE', 'EMAIL_INVALID', 'profile.parentEmail', 'Parent email format is invalid'));
+    }
+    if (emailUpdate !== null || parentEmailUpdate !== null) {
+        db.setPlayerEmails(swid, {
+            ...(emailUpdate !== null ? { email: emailUpdate } : {}),
+            ...(parentEmailUpdate !== null ? { parentEmail: parentEmailUpdate } : {})
+        });
+    }
     
     const updatedPlayer = db.getPlayerBySwid(swid);
     const etags = generateEtags(swid, updatedPlayer.username);
@@ -859,12 +893,12 @@ router.post('/jgc/v5/client/:clientId/guest/:swid', authenticateBearer, (req, re
         profile: {
             swid: swid,
             username: updatedPlayer.username,
-            email: profile?.email || null,
+            email: updatedPlayer.email ?? null,
             emailVerified: true,
             firstName: profile?.firstName || null,
             lastName: profile?.lastName || null,
             middleName: null,
-            parentEmail: profile?.parentEmail || null,
+            parentEmail: updatedPlayer.parentEmail ?? null,
             parentEmailVerified: false,
             dateOfBirth: null,
             ageBand: 'ADULT',
@@ -892,9 +926,39 @@ router.post('/jgc/v5/client/:clientId/guest/:swid', authenticateBearer, (req, re
  * Requires APIKEY authentication.
  * Query params: langPref=en
  */
-router.post('/jgc/v5/client/:clientId/notification/recover-password', authenticateApiKey, (req, res) => {
-    const { email, lookupValue } = req.body;
-    
+router.post('/jgc/v5/client/:clientId/notification/recover-password', recoverLimit, authenticateApiKey, async (req, res) => {
+    const rawLookup = typeof req.body?.lookupValue === 'string' && req.body.lookupValue.trim() !== ''
+        ? req.body.lookupValue.trim()
+        : (typeof req.body?.email === 'string' ? req.body.email.trim() : '');
+
+    if (!rawLookup) {
+        return res.status(400).json(buildError('VALIDATION', 'MISSING_VALUE', 'lookupValue', 'Username or email is required'));
+    }
+
+    const player = db.getPlayerByRecoveryLookup(rawLookup);
+    if (!player) {
+        console.log(`[PASSWORD-RESET] Recovery requested for unknown account: ${logSafe(rawLookup)}`);
+        return res.json(buildSuccess({ broadcasts: [] }));
+    }
+
+    const targetEmail = player.email || player.parentEmail;
+    if (!targetEmail) {
+        console.log(`[PASSWORD-RESET] Recovery requested for ${logSafe(player.displayName)} (${player.swid}), but no email is stored on file`);
+        return res.json(buildSuccess({ broadcasts: [] }));
+    }
+
+    const ttlMinutes = resetTokenTtlMinutes();
+    const rawToken = db.createPasswordResetToken(player.swid, targetEmail, ttlMinutes);
+    const resetUrl = buildResetUrl(req, rawToken);
+
+    await deliverPasswordResetEmail({
+        toEmail: targetEmail,
+        displayName: player.displayName,
+        username: player.username,
+        resetUrl,
+        expiresInMinutes: ttlMinutes
+    });
+
     // NotificationResponse with empty broadcasts (email sent)
     res.json(buildSuccess({
         broadcasts: []

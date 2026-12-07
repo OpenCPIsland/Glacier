@@ -482,6 +482,7 @@ app.use(routes.partyRoutes);
 app.use(routes.encryptionRoutes);
 app.use(routes.membershipRoutes);
 app.use(routes.guestcontrollerRoutes);
+app.use(routes.passwordResetRoutes);
 // Disney Mix content CDN (manifest + files); before the Mix routes.
 app.use(routes.cpipeRoutes);
 // Mix routes at /mix (tools/mix-config.ts's mix_platform_services_url) and at
@@ -525,6 +526,7 @@ const purgeExpired = () => {
     db.cleanupExpiredEncryptionKeys();
     db.cleanupExpiredApiKeys();
     db.cleanupExpiredGuestTokens();
+    db.cleanupExpiredPasswordResetTokens();
 };
 purgeExpired();
 setInterval(purgeExpired, 10 * 60_000).unref?.();

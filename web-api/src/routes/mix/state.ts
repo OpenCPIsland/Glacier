@@ -1,9 +1,8 @@
 import express from "express";
 import * as db from "../../database.ts";
 import { authenticateMix } from "./auth.ts";
-import { hashUserId, buildResponse, getTimestamp, presenceState, userAvatar } from "./common.ts";
-import { ensureLobbyMember, stateFor } from "../../services/mixChat.ts";
-import { isMixApp } from "../../services/mixLobby.ts";
+import { hashUserId, buildResponse, getTimestamp, presenceState, userAvatar, firstNameFor } from "./common.ts";
+import { stateFor } from "../../services/mixChat.ts";
 
 const router = express.Router();
 
@@ -62,29 +61,13 @@ router.post('/state', authenticateMix, (req, res) => {
                 UserId: friendship.friendUserId,
                 HashedUserId: hashUserId(friendship.friendUserId),
                 DisplayName: player.displayName || player.username,
-                FirstName: null,
+                FirstName: firstNameFor(player),
                 Avatar: userAvatar(friendship.friendUserId),
                 Status: 'ACTIVE'
             });
         }
     }
     
-    // Before the thread list and the sequence counter below, so both
-    // include a lobby joined just now.
-    if (isMixApp(req)) ensureLobbyMember(req.mixUserId);
-
-    // Chat members who aren't friends must be in Users too: when a thread the
-    // client already has gained a member, it looks them up there with no
-    // fallback (GetStateResponseParser.ReconcileChatThread), and a missing one
-    // aborts the whole resync.
-    const chat = stateFor(req.mixUserId, req.body.GameStateSince);
-    const listed = new Set(users.map((u) => u.UserId));
-    for (const member of chat.ChatThreads.flatMap((t) => t.Members)) {
-        if (listed.has(member.UserId)) continue;
-        listed.add(member.UserId);
-        users.push(member);
-    }
-
     res.json(buildResponse({
         Users: users,
         // Mix app fields (GetStateResponse). Nicknames and official
@@ -92,7 +75,7 @@ router.post('/state', authenticateMix, (req, res) => {
         UserNicknames: [],
         OfficialAccounts: [],
         // ChatThreads, nicknames, unread counts and sequence pairs.
-        ...chat,
+        ...stateFor(req.mixUserId, req.body.GameStateSince),
         Friendships: userFriendships.map(f => ({
             FriendUserId: f.friendUserId,
             IsTrusted: f.isTrusted
