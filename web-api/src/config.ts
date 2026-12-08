@@ -156,7 +156,7 @@ smtp: {
     // Default player values
     defaults: {
         startingCoins: 1000,
-        profileColour: 3235500,
+        profileColour: 6,
         daysOld: 1,
         defaultDurable: 15
     },
