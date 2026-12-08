@@ -22,6 +22,7 @@ import * as db from "../database.ts";
 import crypto from "crypto";
 import { isBanned } from "../services/moderation.ts";
 import { firstNameFor } from "./mix/common.ts";
+import { recordLogin } from "../services/lastLogin.ts";
 
 // =============================================================================
 // Helper Functions
@@ -360,6 +361,7 @@ router.post('/jgc/v5/client/:clientId/guest/login', loginLimit, authenticateApiK
         
         // Store tokens in database
         db.storeGuestTokenPair(token, swid);
+        recordLogin(swid);
         
         const etags = generateEtags(swid, playerInfo.username);
         
