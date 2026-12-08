@@ -57,7 +57,7 @@ function initializeDatabase() {
     db.exec(`
         CREATE TABLE IF NOT EXISTS players (
             username TEXT PRIMARY KEY,
-            profile_colour INTEGER DEFAULT 15,
+            profile_colour INTEGER DEFAULT 6,
             profile_days_old INTEGER DEFAULT 1,
             claimed_welcome_kit INTEGER DEFAULT 0,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -962,7 +962,7 @@ function getOrCreatePlayer(username) {
     // Create new player with defaults
     const stmt = db.prepare(`
         INSERT INTO players (username, profile_colour, profile_days_old, claimed_welcome_kit)
-        VALUES (?, 23, 1, 0)
+        VALUES (?, 6, 1, 0)
     `);
     stmt.run(username);
 
