@@ -32,6 +32,7 @@ import mixRoutes from "./mix/index.ts";
 import cpipeRoutes from "./cpipe.ts";
 import cdnRoutes from "./cdn.ts";
 import diagnosticsRoutes from "./diagnostics.ts";
+import dashboardRoutes from "./dashboard.ts";
 
 export {
     sessionRoutes,
@@ -63,5 +64,6 @@ export {
     mixRoutes,
     cpipeRoutes,
     cdnRoutes,
-    diagnosticsRoutes
+    diagnosticsRoutes,
+    dashboardRoutes
 };

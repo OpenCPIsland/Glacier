@@ -21,6 +21,7 @@ const router = express.Router();
 import * as db from "../database.ts";
 import crypto from "crypto";
 import { isBanned } from "../services/moderation.ts";
+import { firstNameFor } from "./mix/common.ts";
 
 // =============================================================================
 // Helper Functions
@@ -381,7 +382,7 @@ router.post('/jgc/v5/client/:clientId/guest/login', loginLimit, authenticateApiK
                 username: playerInfo?.username || loginValue,
                 email: playerInfo?.email ?? (loginValue.includes('@') ? loginValue : null),
                 emailVerified: true,
-                firstName: null,
+                firstName: firstNameFor(playerInfo),
                 lastName: null,
                 middleName: null,
                 parentEmail: playerInfo?.parentEmail ?? null,
@@ -574,7 +575,7 @@ router.post('/jgc/v5/client/:clientId/guest/register', registerLimit, authentica
             username: username,
             email: email,
             emailVerified: false,
-            firstName: profile?.firstName || null,
+            firstName: firstNameFor({ username, displayName: proposed || username }),
             lastName: profile?.lastName || null,
             middleName: null,
             parentEmail: parentEmail,
@@ -804,7 +805,7 @@ router.get('/jgc/v5/client/:clientId/guest/:swid', authenticateBearer, (req, res
             username: playerInfo.username,
             email: playerInfo.email ?? null,
             emailVerified: true,
-            firstName: null,
+            firstName: firstNameFor(playerInfo),
             lastName: null,
             middleName: null,
             parentEmail: playerInfo.parentEmail ?? null,
@@ -895,7 +896,7 @@ router.post('/jgc/v5/client/:clientId/guest/:swid', authenticateBearer, (req, re
             username: updatedPlayer.username,
             email: updatedPlayer.email ?? null,
             emailVerified: true,
-            firstName: profile?.firstName || null,
+            firstName: firstNameFor(updatedPlayer),
             lastName: profile?.lastName || null,
             middleName: null,
             parentEmail: updatedPlayer.parentEmail ?? null,

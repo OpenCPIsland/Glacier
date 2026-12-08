@@ -45,7 +45,7 @@ router.post('/state', authenticateMix, (req, res) => {
             UserId: UserId,
             HashedUserId: hashUserId(UserId),
             DisplayName: displayName,
-            FirstName: null,
+            FirstName: firstNameFor(localPlayer),
             Avatar: userAvatar(UserId),
             Status: 'ACTIVE'
         });

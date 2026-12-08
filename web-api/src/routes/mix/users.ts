@@ -91,7 +91,7 @@ router.post('/search/displayname', authenticateMix, (req, res) => {
     } else if (player) {
         const response = buildResponse({
             DisplayName: player.displayName || player.username,
-            FirstName: null,
+            FirstName: firstNameFor(player),
             Avatar: userAvatar(player.swid)
         });
         console.log(`[SEARCH] Found player, responding with:`, JSON.stringify(response));

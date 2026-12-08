@@ -4,7 +4,7 @@ import { inTransaction } from "../../database.ts";
 import { notify } from "../../services/mixNotify.ts";
 import { pushFriendshipInvitation, pushFriendshipAdded } from "../../services/mixPush.ts";
 import { authenticateMix } from "./auth.ts";
-import { buildResponse, generateId, mixUser, userAvatar } from "./common.ts";
+import { buildResponse, generateId, mixUser, userAvatar, firstNameFor } from "./common.ts";
 import { onFriendshipTrustRemoved } from "../../services/mixChat.ts";
 const router = express.Router();
 
@@ -127,7 +127,7 @@ router.post('/friendship/recommend', authenticateMix, (req, res) => {
         .slice(0, 5)
         .map(p => ({
             DisplayName: p.display_name || p.username,
-            FirstName: null,
+            FirstName: firstNameFor({ username: p.username, displayName: p.display_name ?? p.displayName }),
             Avatar: userAvatar(p.swid)
         }));
     
