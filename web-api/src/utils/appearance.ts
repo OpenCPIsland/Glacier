@@ -25,7 +25,7 @@ export function outfitParts(username: string): OutfitPart[] {
         }));
 }
 
-export const DEFAULT_COLOUR = 3235500;
+export const DEFAULT_COLOUR = 6;
 
 export function appearanceOf(username: string): { colour: number; tubeId: number; parts: OutfitPart[] } {
     return {
