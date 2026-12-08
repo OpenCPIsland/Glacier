@@ -597,6 +597,10 @@ router.put('/player/v1/referral', (req, res) => {
         return res.status(200).send();
     }
     
+    if (db.getReferralData(username)?.referredBy) {
+        return res.status(200).send();
+    }
+
     // Look up the referrer by display name
     const referrer = db.getPlayerByDisplayName(referrerDisplayName.trim());
     

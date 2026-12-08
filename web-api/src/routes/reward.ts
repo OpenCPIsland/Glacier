@@ -367,7 +367,7 @@ router.post('/reward/v1/claimServerAdded', (req, res) => {
         consumables: {
             'GlowStickRainbowNonMember': 3,
             'HotChocolateGroupNonMember': 3,
-            'PizzaGroupNonMember': 3,
+            'PizzaGroupNonMember': 5,
             'SuperFireworkNonMember': 3
         }
     };
