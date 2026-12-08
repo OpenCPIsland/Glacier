@@ -1491,9 +1491,9 @@ function getActiveSessionBySwid(swid) {
 function updateSessionLocation(sessionId, worldName, roomName) {
     db.prepare(`
         UPDATE player_sessions 
-        SET room_name = ?, last_activity = CURRENT_TIMESTAMP
+        SET world = COALESCE(?, world), room_name = ?, last_activity = CURRENT_TIMESTAMP
         WHERE session_id = ?
-    `).run(roomName, sessionId);
+    `).run(worldName ?? null, roomName, sessionId);
 }
 
 /**
@@ -1503,14 +1503,12 @@ function updateSessionLocation(sessionId, worldName, roomName) {
  * @returns {object[]} Array of room populations
  */
 function getRoomPopulationsForWorld(worldName, roomNames) {
-    
-    // Get counts for each room
     const populations = [];
     for (const roomName of roomNames) {
         const row = db.prepare(`
-            SELECT COUNT(*) as count FROM player_sessions 
-            WHERE room_name = ? AND ${ONLINE_SQL}
-        `).get(roomName, SESSION_ONLINE_WINDOW, SESSION_CONNECT_GRACE);
+            SELECT COUNT(DISTINCT swid) AS count FROM player_sessions 
+            WHERE COALESCE(world, ?) = ? AND room_name = ? AND ${ONLINE_SQL}
+        `).get(DEFAULT_WORLD, worldName, roomName, SESSION_ONLINE_WINDOW, SESSION_CONNECT_GRACE);
         
         populations.push({
             roomName: roomName,
@@ -1528,20 +1526,17 @@ function getRoomPopulationsForWorld(worldName, roomNames) {
  * @returns {object[]} Array of world populations
  */
 function getRoomPopulationAcrossWorlds(roomName, worldNames) {
-    
-    // Currently we track by room name, not world - for now return zero population for each world
-    // In a full implementation, we'd store world info in the session
-    const row = db.prepare(`
-        SELECT COUNT(*) as count FROM player_sessions 
+    const rows = db.prepare(`
+        SELECT COALESCE(world, ?) AS world, COUNT(DISTINCT swid) AS count
+        FROM player_sessions 
         WHERE room_name = ? AND ${ONLINE_SQL}
-    `).get(roomName, SESSION_ONLINE_WINDOW, SESSION_CONNECT_GRACE);
+        GROUP BY COALESCE(world, ?)
+    `).all(DEFAULT_WORLD, roomName, SESSION_ONLINE_WINDOW, SESSION_CONNECT_GRACE, DEFAULT_WORLD);
     
-    const totalCount = row?.count || 0;
-    
-    // Distribute evenly across worlds (simplified approach)
+    const byWorld = new Map(rows.map(r => [r.world, r.count]));
     return worldNames.map(world => ({
         worldName: world,
-        count: Math.floor(totalCount / worldNames.length)
+        count: byWorld.get(world) ?? 0
     }));
 }
 
