@@ -9,6 +9,8 @@ export const AVATAR_IMAGE_PATH = "/player/v1/avatar-image";
 export const AVATAR_IMAGE_BODY_LIMIT = "24mb";
 const MAX_SIDE = 4096;
 const MAX_PNG_BYTES = 16 * 1024 * 1024;
+const MAX_THUMB_SIDE = 256;
+const MAX_THUMB_BYTES = 256 * 1024;
 
 const uploadLimit = rateLimit({
     name: "avatar-image",
@@ -30,7 +32,18 @@ router.post(AVATAR_IMAGE_PATH, uploadLimit, (req, res) => {
     if (!png) {
         return res.status(400).json({ error: "Image must be an 8-bit RGB or RGBA PNG up to 4096x4096" });
     }
-    saveAvatarImage(swid, png, profileColour(username));
+    let thumb: Buffer | null = null;
+    const encodedThumb = req.body?.thumbnail;
+    if (typeof encodedThumb === "string" && encodedThumb.length > 0) {
+        if (encodedThumb.length > Math.ceil(MAX_THUMB_BYTES / 3) * 4) {
+            return res.status(400).json({ error: "Oversized thumbnail" });
+        }
+        thumb = sanitizePng(Buffer.from(encodedThumb, "base64"), MAX_THUMB_SIDE);
+        if (!thumb) {
+            return res.status(400).json({ error: "Thumbnail must be an 8-bit RGB or RGBA PNG up to 256x256" });
+        }
+    }
+    saveAvatarImage(swid, png, thumb, profileColour(username));
     res.json({});
 });
 
