@@ -216,12 +216,12 @@ export function exportPlayerData(username: string): string {
         DecorationInventory: { inventory: decorations },
         Tube: { EquippedTubeId: db.getEquippedTube(username) },
         Tutorials: { Bytes: db.getTutorialData(username) },
-        Playtime: getExtra(username, "Playtime"),
+        Playtime: getExtra(username, "Playtime") ?? { TotalSeconds: 0 },
         DailyTaskProgress: { Day: day * DAY_MS, Tasks: tasks },
-        ClothingCatalog: getExtra(username, "ClothingCatalog"),
+        ClothingCatalog: getExtra(username, "ClothingCatalog") ?? undefined,
         FishingDailyLimitDay: Number.isSafeInteger(fishing.Day) ? fishing.Day : 0,
         FishingDailyLimitPlayCount: Number.isSafeInteger(fishing.Count) ? fishing.Count : 0,
-        JetpackReboot: getExtra(username, "JetpackReboot"),
+        JetpackReboot: getExtra(username, "JetpackReboot") ?? { HasData: false },
         SavedLocalOutfits: getExtra(username, "SavedLocalOutfits")
     };
     return JSON.stringify(parseJson(stringifyJson(out)), null, 2);
