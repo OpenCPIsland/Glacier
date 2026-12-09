@@ -33,6 +33,7 @@ import cpipeRoutes from "./cpipe.ts";
 import cdnRoutes from "./cdn.ts";
 import diagnosticsRoutes from "./diagnostics.ts";
 import dashboardRoutes from "./dashboard.ts";
+import avatarImageRoutes from "./avatarImage.ts";
 
 export {
     sessionRoutes,
@@ -65,5 +66,6 @@ export {
     cpipeRoutes,
     cdnRoutes,
     diagnosticsRoutes,
-    dashboardRoutes
+    dashboardRoutes,
+    avatarImageRoutes
 };

@@ -22,6 +22,7 @@ import { isBanned, activeMute, activeMutes, setMute, liftMute } from "./services
 import { appearanceOf } from "./utils/appearance.ts";
 import { purgeChatLog } from "./services/chatLog.ts";
 import { respawnReady } from "./routes/reward.ts";
+import { AVATAR_IMAGE_PATH, AVATAR_IMAGE_BODY_LIMIT } from "./routes/avatarImage.ts";
 
 // Initialize Express app
 const app = express();
@@ -85,6 +86,7 @@ app.use((req, res, next) => {
 // rejects it before the route runs. The route reads it as text and accepts
 // bare text, a JSON string or {"reason": ...} (routes/moderation.ts).
 app.use('/moderation/v1/report', express.text({ type: (req) => !req.headers['x-encryption-key-id'], limit: '8kb' }));
+app.use(AVATAR_IMAGE_PATH, express.json({ type: (req) => !req.headers['x-encryption-key-id'], limit: AVATAR_IMAGE_BODY_LIMIT }));
 app.use(express.json({
     type: (req) => {
         const contentType = req.headers['content-type'] || '';
@@ -461,6 +463,7 @@ app.post('/api/internal/set-role', express.json(), (req, res) => {
 // Mount all route modules
 app.use(routes.sessionRoutes);
 app.use(routes.gameRoutes);
+app.use(routes.avatarImageRoutes);
 app.use(routes.playerRoutes);
 app.use(routes.questRoutes);
 app.use(routes.rewardRoutes);
