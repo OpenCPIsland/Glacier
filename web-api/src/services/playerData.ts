@@ -218,13 +218,42 @@ export function exportPlayerData(username: string): string {
         Tutorials: { Bytes: db.getTutorialData(username) },
         Playtime: getExtra(username, "Playtime") ?? { TotalSeconds: 0 },
         DailyTaskProgress: { Day: day * DAY_MS, Tasks: tasks },
-        ClothingCatalog: getExtra(username, "ClothingCatalog") ?? undefined,
+        ClothingCatalog: getExtra(username, "ClothingCatalog") ?? emptyClothingCatalog(),
         FishingDailyLimitDay: Number.isSafeInteger(fishing.Day) ? fishing.Day : 0,
         FishingDailyLimitPlayCount: Number.isSafeInteger(fishing.Count) ? fishing.Count : 0,
-        JetpackReboot: getExtra(username, "JetpackReboot") ?? { HasData: false },
+        JetpackReboot: getExtra(username, "JetpackReboot") ?? emptyJetpackReboot(),
         SavedLocalOutfits: getExtra(username, "SavedLocalOutfits")
     };
     return JSON.stringify(parseJson(stringifyJson(out)), null, 2);
+}
+
+function emptyClothingCatalog() {
+    return {
+        Token: null,
+        SchemaVersion: 0,
+        MarketplaceItems: null,
+        SubmittedItemByChallenge: null,
+        ScheduledThemeChallengeIdByCatalogItemId: null,
+        UserCurrentSubmissionByChallenge: null,
+        NextCatalogItemId: 0,
+        SubmissionRewardCoins: 0,
+        TotalItemsSold: 0,
+        TotalItemsPurchased: 0,
+        CurrentDayStamp: 0,
+        CurrentScheduledThemeChallengeId: 0
+    };
+}
+
+function emptyJetpackReboot() {
+    return {
+        HasData: false,
+        BestDistance: 0,
+        MostCoins: 0,
+        GoalLevels: new Array(14).fill(0),
+        GoalProgress: new Array(14).fill(0),
+        ActiveGoalDurations: [0, 0, 0],
+        ActiveGoalTypes: [0, 0, 0]
+    };
 }
 
 function newLayoutId(): number {
