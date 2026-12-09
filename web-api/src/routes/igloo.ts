@@ -586,29 +586,31 @@ router.get('/igloo/v1/igloos/friends', (req, res) => {
 
 /**
  * GET /igloo/v1/igloos/popular
- * Get list of popular igloos
- * 
- * Query: language
+ * Public igloos, occupied ones first, then empty ones.
+ *
  * Response: List<IglooListItem>
  */
 router.get('/igloo/v1/igloos/popular', (req, res) => {
     const { swid, username } = req.player;
-    const language = req.query.language || 'en';
-    
-    console.log(`[IGLOO] ${username} fetching popular igloos (lang=${language})`);
-    
-    // Public igloos with someone inside, busiest first: a list of
-    // IglooListItem { ownerData, iglooPopulation }. Never the caller's own:
-    // the client copies ownerData over its own player's location.
-    const iglooList = db.getPopularIgloos(clientVersionOf(req), swid).map((igloo) => ({
-        ownerData: buildOtherPlayerData(igloo.username, igloo.swid),
-        iglooPopulation: getPopulationScale(igloo.count),
-    }));
-    
-    // Response: List<IglooListItem>
+    console.log(`[IGLOO] ${username} fetching popular igloos`);
+
+    // The client files each entry under both its swid and its name, so a
+    // repeated or blank name or swid can split one player in two and break
+    // its sort.
+    const seenNames = new Set<string>();
+    const seenSwids = new Set<string>();
+    const iglooList = [];
+    for (const igloo of db.getPopularIgloos(clientVersionOf(req), swid)) {
+        const ownerData = buildOtherPlayerData(igloo.username, igloo.swid, null, swid);
+        const name = ownerData.name?.trim();
+        if (!name || seenNames.has(name) || seenSwids.has(igloo.swid)) continue;
+        seenNames.add(name);
+        seenSwids.add(igloo.swid);
+        iglooList.push({ ownerData, iglooPopulation: getPopulationScale(igloo.count) });
+    }
+
     res.json(iglooList);
 });
-
 /**
  * POST /igloo/v1/igloos/populations/zoneIds
  * Get igloo populations by zone IDs
