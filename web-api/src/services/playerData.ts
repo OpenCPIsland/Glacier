@@ -12,6 +12,23 @@ db.db.exec(`
     )
 `);
 
+const ZONE_ALIASES: Record<string, string> = { IslandIgloo: "IglooIsland" };
+
+function zoneName(zone: string | null): string | null {
+    return zone !== null && Object.hasOwn(ZONE_ALIASES, zone) ? ZONE_ALIASES[zone]! : zone;
+}
+
+db.db.transaction(() => {
+    for (const [from, to] of Object.entries(ZONE_ALIASES)) {
+        db.db.prepare("UPDATE igloo_layouts SET zone_id = ? WHERE zone_id = ?").run(to, from);
+        const rows = db.db.prepare("SELECT username, items_json FROM player_asset_lists WHERE list_name = 'lots' AND items_json LIKE ?").all(`%"${from}"%`) as { username: string; items_json: string }[];
+        for (const row of rows) {
+            const items = (JSON.parse(row.items_json) as unknown[]).map((v) => (v === from ? to : v));
+            db.db.prepare("UPDATE player_asset_lists SET items_json = ? WHERE username = ? AND list_name = 'lots'").run(JSON.stringify([...new Set(items)]), row.username);
+        }
+    }
+})();
+
 const DAY_MS = 86_400_000;
 const MAX_LIST = 20_000;
 const MAX_TEXT = 256;
@@ -352,7 +369,11 @@ export function importPlayerData(username: string, raw: string): ImportSummary {
             return typeof v === "string" && /^-?\d+$/.test(v) ? int(Number(v), p) : int(v, p);
         }))]
     }));
-    const assetLists = ASSET_LISTS.map((field) => ({ field, json: json(list(assets![field], `Assets.Assets.${field}`), `Assets.Assets.${field}`) }));
+    const assetLists = ASSET_LISTS.map((field) => {
+        const items = list(assets![field], `Assets.Assets.${field}`);
+        const fixed = field === "lots" ? [...new Set(items.map((v) => (typeof v === "string" ? zoneName(v) : v)))] as Json[] : items;
+        return { field, json: json(fixed, `Assets.Assets.${field}`) };
+    });
 
     const mascotXP = Object.entries(obj(assets!.mascotXP, "Assets.Assets.mascotXP", true) ?? {}).map(([name, xp]) => [text(name, `Assets.Assets.mascotXP key`, 64), int(xp, `Assets.Assets.mascotXP.${name}`, 0)] as const);
     const currencies = Object.entries(obj(assets!.collectibleCurrencies, "Assets.Assets.collectibleCurrencies", true) ?? {}).map(([name, amount]) => [text(name, "Assets.Assets.collectibleCurrencies key", 64), int(amount, `Assets.Assets.collectibleCurrencies.${name}`, 0)] as const);
@@ -442,7 +463,7 @@ export function importPlayerData(username: string, raw: string): ImportSummary {
         return {
             oldId: l.layoutId === null || l.layoutId === undefined ? null : key(long(l.layoutId, `${p}.layoutId`)),
             name: optText(l.name, `${p}.name`),
-            zoneId: optText(l.zoneId, `${p}.zoneId`),
+            zoneId: zoneName(optText(l.zoneId, `${p}.zoneId`)),
             lightingId: optInt(l.lightingId, `${p}.lightingId`, 0),
             musicId: optInt(l.musicId, `${p}.musicId`, 0),
             extraInfo: json(l.extraInfo ?? {}, `${p}.extraInfo`, 1024 * 1024),
