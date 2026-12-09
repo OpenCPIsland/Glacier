@@ -457,6 +457,14 @@ function initializeDatabase() {
         )
     `);
 
+    db.exec(`
+        CREATE TABLE IF NOT EXISTS player_asset_lists (
+            username TEXT NOT NULL,
+            list_name TEXT NOT NULL,
+            items_json TEXT NOT NULL DEFAULT '[]',
+            PRIMARY KEY (username, list_name)
+        )
+    `);
     // Player identity mapping - maps SWIDs to usernames
     db.exec(`
         CREATE TABLE IF NOT EXISTS player_identity (
@@ -1662,6 +1670,14 @@ function getPlayerAssets(username) {
     const musicTracks = db.prepare('SELECT track_id FROM owned_music_tracks WHERE username = ?').all(username).map(r => r.track_id);
     const decorationPurchaseRights = db.prepare('SELECT right_id FROM owned_decoration_purchase_rights WHERE username = ?').all(username).map(r => r.right_id);
     const structurePurchaseRights = db.prepare('SELECT right_id FROM owned_structure_purchase_rights WHERE username = ?').all(username).map(r => r.right_id);
+    const assetLists = {};
+    for (const row of db.prepare('SELECT list_name, items_json FROM player_asset_lists WHERE username = ?').all(username)) {
+        try {
+            const items = JSON.parse(row.items_json);
+            if (Array.isArray(items)) assetLists[row.list_name] = items;
+        } catch {
+        }
+    }
 
     return {
         coins: assetsRow?.coins || 1000,
@@ -1673,13 +1689,13 @@ function getPlayerAssets(username) {
         emotePacks: emotePacks,
         sizzleClips: sizzleClips,
         equipmentTemplates: equipmentTemplates,
-        lots: [],
+        lots: assetLists.lots ?? [],
         decorations: decorationPurchaseRights,
         structures: structurePurchaseRights,
         musicTracks: musicTracks,
-        lighting: [],
+        lighting: assetLists.lighting ?? [],
         durables: durables,
-        partySupplies: [],
+        partySupplies: assetLists.partySupplies ?? [],
         tubes: tubes,
         savedOutfitSlots: assetsRow?.saved_outfit_slots || 0
     };
@@ -3496,6 +3512,7 @@ export {
     
     // Player operations
     getOrCreatePlayer,
+    getProgressionLevel,
     updatePlayerProfile,
     setClaimedWelcomeKit,
     getPlayerProfile,

@@ -54,6 +54,10 @@ function currentBlob(swid: string, username: string, column: "png" | "thumb"): A
     return { png: Buffer.from(row.data), colour: row.colour, updatedAt: row.updated_at };
 }
 
+export function clearAvatarImage(swid: string) {
+    db.db.prepare("DELETE FROM avatar_images WHERE swid = ?").run(swid);
+}
+
 export function currentAvatarImage(swid: string, username: string): AvatarImage | null {
     return currentBlob(swid, username, "png");
 }
