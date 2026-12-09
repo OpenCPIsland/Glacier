@@ -23,6 +23,7 @@ import { appearanceOf } from "./utils/appearance.ts";
 import { purgeChatLog } from "./services/chatLog.ts";
 import { respawnReady } from "./routes/reward.ts";
 import { AVATAR_IMAGE_PATH, AVATAR_IMAGE_BODY_LIMIT } from "./routes/avatarImage.ts";
+import * as playtime from "./services/playtime.ts";
 
 // Initialize Express app
 const app = express();
@@ -241,6 +242,7 @@ app.post('/api/internal/session-ended', express.json(), (req, res) => {
     if (!isInternalRequest(req)) return res.status(403).json({ error: 'Forbidden' });
     const sessionId = Number(req.body?.sessionId);
     if (!Number.isSafeInteger(sessionId)) return res.status(400).json({ error: 'Missing or invalid sessionId' });
+    playtime.sessionEnded(sessionId);
     db.deleteSession(sessionId);
     console.log(`[INTERNAL-API] Session ${sessionId} ended`);
     res.json({ success: true });
@@ -258,7 +260,9 @@ app.post('/api/internal/sessions-alive', express.json(), (req, res) => {
     if (!Array.isArray(ids) || ids.length > 10_000 || !ids.every((id) => Number.isSafeInteger(id))) {
         return res.status(400).json({ error: 'sessionIds must be up to 10,000 integers' });
     }
-    res.json({ success: true, refreshed: db.touchConfirmedSessions(ids) });
+    const refreshed = db.touchConfirmedSessions(ids);
+    playtime.sessionsAlive(ids);
+    res.json({ success: true, refreshed });
 });
 
 /**
@@ -305,7 +309,9 @@ app.post('/api/internal/session-started', express.json(), (req, res) => {
     if (!isInternalRequest(req)) return res.status(403).json({ error: 'Forbidden' });
     const sessionId = Number(req.body?.sessionId);
     if (!Number.isSafeInteger(sessionId)) return res.status(400).json({ error: 'Missing or invalid sessionId' });
-    res.json({ success: true, known: db.confirmSession(sessionId) });
+    const known = db.confirmSession(sessionId);
+    if (known) playtime.sessionStarted(sessionId);
+    res.json({ success: true, known });
 });
 
 /**
@@ -316,6 +322,7 @@ app.post('/api/internal/session-started', express.json(), (req, res) => {
 app.post('/api/internal/sessions-reset', express.json(), (req, res) => {
     if (!isInternalRequest(req)) return res.status(403).json({ error: 'Forbidden' });
     const cleared = db.clearAllSessions();
+    playtime.clearSessions();
     console.log(`[INTERNAL-API] Game server started, ${cleared} stale session(s) cleared`);
     res.json({ success: true, cleared });
 });

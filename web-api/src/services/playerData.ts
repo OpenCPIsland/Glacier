@@ -1,6 +1,7 @@
 import * as db from "../database.ts";
 import { parseJson, stringifyJson, isLong } from "../lib/bigJson.ts";
 import config from "../config.ts";
+import { getPlaytimeSeconds, setPlaytimeSeconds } from "./playtime.ts";
 
 db.db.exec(`
     CREATE TABLE IF NOT EXISTS player_data_extras (
@@ -216,7 +217,7 @@ export function exportPlayerData(username: string): string {
         DecorationInventory: { inventory: decorations },
         Tube: { EquippedTubeId: db.getEquippedTube(username) },
         Tutorials: { Bytes: db.getTutorialData(username) },
-        Playtime: getExtra(username, "Playtime") ?? { TotalSeconds: 0 },
+        Playtime: { TotalSeconds: getPlaytimeSeconds(username) ?? getExtra(username, "Playtime")?.TotalSeconds ?? 0 },
         DailyTaskProgress: { Day: day * DAY_MS, Tasks: tasks },
         ClothingCatalog: getExtra(username, "ClothingCatalog") ?? emptyClothingCatalog(),
         FishingDailyLimitDay: Number.isSafeInteger(fishing.Day) ? fishing.Day : 0,
@@ -481,6 +482,8 @@ export function importPlayerData(username: string, raw: string): ImportSummary {
     const fishingDay = optInt(data.FishingDailyLimitDay, "FishingDailyLimitDay", 0, 0);
     const fishingCount = optInt(data.FishingDailyLimitPlayCount, "FishingDailyLimitPlayCount", 0, 0);
     const savedLocalOutfits = optText(data.SavedLocalOutfits, "SavedLocalOutfits", MAX_JSON_BYTES);
+    const playtimeIn = obj(data.Playtime, "Playtime", true);
+    const playtimeSeconds = playtimeIn ? optInt(playtimeIn.TotalSeconds, "Playtime.TotalSeconds", 0, 0) : 0;
     const firstName = optText(registrationIn?.firstName, "RegistrationProfile.firstName");
 
     const summary: ImportSummary = { equipment: 0, quests: quests.length, iglooLayouts: layouts.length };
@@ -589,7 +592,8 @@ export function importPlayerData(username: string, raw: string): ImportSummary {
             for (const t of tasks) insertTask.run(username, t.id, t.counter, taskDay, t.claimed ? 1 : 0);
         }
 
-        setExtra(username, "Playtime", data.Playtime ?? null);
+        setExtra(username, "Playtime", null);
+        setPlaytimeSeconds(username, playtimeSeconds);
         setExtra(username, "JetpackReboot", data.JetpackReboot ?? null);
         setExtra(username, "ClothingCatalog", data.ClothingCatalog ?? null);
         setExtra(username, "SavedLocalOutfits", savedLocalOutfits);
