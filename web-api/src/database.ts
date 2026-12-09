@@ -2795,10 +2795,10 @@ function getPopularIgloos(clientVersion = null, exceptSwid = '', limit = 50) {
                AND ${ONLINE_SQL.replaceAll('last_activity', 's.last_activity').replaceAll('confirmed', 's.confirmed').replaceAll('created_at', 's.created_at')}
                AND (? IS NULL OR COALESCE(s.client_version, ?) = ?)) AS count,
             COALESCE(l.last_modified_date, 0) AS modified
-        FROM igloo_data d
-        JOIN player_identity i ON i.username = d.username
-        LEFT JOIN igloo_layouts l ON l.layout_id = d.active_layout_id AND l.username = d.username
-        WHERE d.visibility = 2 AND i.swid != ?
+        FROM player_identity i
+        LEFT JOIN igloo_data d ON d.username = i.username
+        LEFT JOIN igloo_layouts l ON l.layout_id = d.active_layout_id AND l.username = i.username
+        WHERE COALESCE(d.visibility, 2) = 2 AND i.swid != ?
         ORDER BY count DESC, modified DESC, i.username
         LIMIT ?
     `).all(SESSION_ONLINE_WINDOW, SESSION_CONNECT_GRACE, clientVersion, config.content.clientVersion, clientVersion, exceptSwid, limit);
