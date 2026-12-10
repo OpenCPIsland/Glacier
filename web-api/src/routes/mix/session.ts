@@ -57,7 +57,7 @@ router.put('/session/user', authenticateMix, (req, res) => {
         db.storeMixSession(UserId, sessionId, hashedUserId, symmetricKey, req.headers['x-mix-clienttoken'] ?? null);
         
         // Set presence to ACTIVE when session is created
-        db.setMixPresenceState(UserId, 'ACTIVE');
+        db.setMixPresenceState(UserId, 'active');
         
         res.json(buildResponse({
             EncryptedSymmetricKey: encryptedSymmetricKey.toString('base64'),
