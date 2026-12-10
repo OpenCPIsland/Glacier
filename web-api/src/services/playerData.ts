@@ -109,6 +109,10 @@ function getExtra(username: string, section: string): Json {
     }
 }
 
+export function getPlayerPlaytimeSeconds(username: string): number {
+    return getPlaytimeSeconds(username) ?? getExtra(username, "Playtime")?.TotalSeconds ?? 0;
+}
+
 function setExtra(username: string, section: string, value: Json) {
     if (value === null || value === undefined) {
         db.db.prepare("DELETE FROM player_data_extras WHERE username = ? AND section = ?").run(username, section);
@@ -234,7 +238,7 @@ export function exportPlayerData(username: string): string {
         DecorationInventory: { inventory: decorations },
         Tube: { EquippedTubeId: db.getEquippedTube(username) },
         Tutorials: { Bytes: db.getTutorialData(username) },
-        Playtime: { TotalSeconds: getPlaytimeSeconds(username) ?? getExtra(username, "Playtime")?.TotalSeconds ?? 0 },
+        Playtime: { TotalSeconds: getPlayerPlaytimeSeconds(username) },
         DailyTaskProgress: { Day: day * DAY_MS, Tasks: tasks },
         ClothingCatalog: getExtra(username, "ClothingCatalog") ?? emptyClothingCatalog(),
         FishingDailyLimitDay: Number.isSafeInteger(fishing.Day) ? fishing.Day : 0,

@@ -72,8 +72,14 @@ export function clearSessions() {
 }
 
 export function getPlaytimeSeconds(username: string): number | null {
-    const row = db.db.prepare("SELECT total_ms FROM player_playtime WHERE username = ?").get(username) as { total_ms: number } | null;
-    return row ? Math.floor(row.total_ms / 1000) : null;
+    const now = Date.now();
+    const row = db.db.prepare("SELECT total_ms, credited_until FROM player_playtime WHERE username = ?").get(username) as { total_ms: number; credited_until: number } | null;
+    const sessions = db.db.prepare("SELECT credited_at FROM playtime_sessions WHERE username = ? AND credited_at >= ?").all(username, now - STALE_SESSION_MS) as { credited_at: number }[];
+    if (!row && sessions.length === 0) return null;
+
+    const creditedUntil = row?.credited_until ?? 0;
+    const activeMs = sessions.reduce((total, session) => total + Math.max(0, now - Math.max(session.credited_at, creditedUntil)), 0);
+    return Math.floor(((row?.total_ms ?? 0) + activeMs) / 1000);
 }
 
 export function setPlaytimeSeconds(username: string, seconds: number) {

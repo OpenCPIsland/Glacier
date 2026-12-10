@@ -31,6 +31,7 @@ import { signedResponse, QuestStatus } from "../utils/response.ts";
 import * as smartfox from "../smartfoxNotifier.ts";
 import { buildContentIdentifier } from "./game.ts";
 import { logSafe } from "../utils/logSafe.ts";
+import { getPlayerPlaytimeSeconds } from "../services/playerData.ts";
 import lots from "../../data/lots.json";
 
 // The lot of the player's active igloo layout. The client joins the igloo
@@ -245,6 +246,8 @@ function buildLocalPlayerData(username, swid) {
             numPunchesOnCurrentChest: 0,
             timeOfLastSpinInMilliseconds: 0
         },
+
+        playtime: { TotalSeconds: getPlayerPlaytimeSeconds(username) },
         
         // Trial/recurring flags
         trialAvailable: false,
