@@ -32,6 +32,7 @@ import * as smartfox from "../smartfoxNotifier.ts";
 import { buildContentIdentifier } from "./game.ts";
 import { logSafe } from "../utils/logSafe.ts";
 import { getPlayerPlaytimeSeconds } from "../services/playerData.ts";
+import { setPlaytimeSeconds } from "../services/playtime.ts";
 import lots from "../../data/lots.json";
 
 // The lot of the player's active igloo layout. The client joins the igloo
@@ -634,6 +635,21 @@ router.put('/player/v1/referral', (req, res) => {
  * Request body: CPIDCredentials { username: string, password: string }
  * Response: MigrationData
  */
+const PLAYTIME_REPORT_SLACK_SECONDS = 300;
+
+router.put('/player/v1/playtime', (req, res) => {
+    const { username } = req.player;
+    const current = getPlayerPlaytimeSeconds(username);
+    const reported = Number(req.body?.TotalSeconds);
+    if (!Number.isSafeInteger(reported) || reported < 0) {
+        return res.status(400).json({ TotalSeconds: current });
+    }
+
+    const accepted = Math.max(current, Math.min(reported, current + PLAYTIME_REPORT_SLACK_SECONDS));
+    if (accepted > current) setPlaytimeSeconds(username, accepted);
+    res.json({ TotalSeconds: accepted });
+});
+
 router.post('/player/v1/legacy/migrate', (req, res) => {
     const { username } = req.player;
     const cpidCreds = req.body;
