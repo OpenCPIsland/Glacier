@@ -15,6 +15,7 @@ import { logSafe, logUrl } from "../utils/logSafe.ts";
 import { hashPassword, verifyPassword, MIN_PASSWORD, MAX_PASSWORD } from '../utils/passwords.ts';
 import { rateLimit, accountFailureLimit, clientAddress } from '../utils/rateLimit.ts';
 import { checkName } from '../utils/names.ts';
+import { isReservedStaffName } from '../utils/staffRoles.ts';
 import { normalizeEmail, isValidEmail, buildResetUrl, resetTokenTtlMinutes, deliverPasswordResetEmail } from '../services/passwordReset.ts';
 import express from "express";
 const router = express.Router();
@@ -511,7 +512,7 @@ router.post('/jgc/v5/client/:clientId/guest/register', registerLimit, authentica
     if (proposed && db.isDisplayNameTaken(proposed, '')) {
         return res.status(400).json(buildError('REGISTER', 'INUSE_VALUE', 'displayName.proposedDisplayName', 'The display name already exists in the system.'));
     }
-    if (!autogenerateUsername && chosenUsername && db.isDisplayNameTaken(chosenUsername, '')) {
+    if (!autogenerateUsername && chosenUsername && (db.isDisplayNameTaken(chosenUsername, '') || isReservedStaffName(chosenUsername))) {
         return res.status(400).json(buildError('REGISTER', 'INUSE_VALUE', 'profile.username', 'The username already exists in the system.'));
     }
 
@@ -716,7 +717,7 @@ router.post('/jgc/v5/client/:clientId/validate', authenticateApiKey, (req, res) 
             });
         }
         // Taken by anyone, as register checks it (usernames are for new accounts).
-        if (db.isDisplayNameTaken(c.ok ? c.name : username, '')) {
+        if (db.isDisplayNameTaken(c.ok ? c.name : username, '') || isReservedStaffName(c.ok ? c.name : username)) {
             console.log(`[VALIDATE] Username ${logSafe(username)} is taken`);
             errors.push({
                 code: 'INUSE_VALUE',
