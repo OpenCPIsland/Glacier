@@ -30,18 +30,7 @@ import config from "../config.ts";
 import { buildContentIdentifier } from "../utils/contentIdentifier.ts";
 import { clientVersionOf, getPopulationScale } from "./game.ts";
 import { buildOtherPlayerData } from "./player.ts";
-
-/**
- * Wrap response in SignedResponse format
- */
-function signedResponse(data, swid) {
-    return {
-        goodUntil: Date.now() + 3600000,
-        swid: swid || '',
-        data: data,
-        signature: 'server_signature'
-    };
-}
+import { signedResponse } from "../utils/response.ts";
 
 const lotMaxItems = lots as Record<string, number>;
 

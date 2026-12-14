@@ -5,6 +5,7 @@ import type { Session } from "../session.ts";
 import { logSafe } from "../log-safe.ts";
 import { zoneOfRoom } from "../scene-switches.ts";
 import { fetchRoomCollected } from "../webapi-client.ts";
+import { signResponse } from "../signed-response.ts";
 
 // "task.p" - sent when a collectible (shell, gem...) is picked up. `id` =
 // item path, `t` = collectible type, `p` = position (Vec3). The answer is
@@ -71,7 +72,7 @@ async function recordPickup(ctx: HandlerContext, id: string | undefined, collect
   const collected = await state.collected;
   collected[id] = Date.now();
   if (collectedBySession.get(ctx.session) !== state) return; // left the room meanwhile
-  const reward = { goodUntil: 0, signature: "", swid: "", data: { room, collected } };
+  const reward = signResponse("room-reward", ctx.session.swid ?? "", { room, collected }, 5 * 60_000);
   const params = new SFSObjectWriter()
     .putUtfString("c", "reward.room")
     .putSFSObject("p", new SFSObjectWriter().putUtfString("reward", JSON.stringify(reward)));

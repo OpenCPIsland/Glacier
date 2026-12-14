@@ -61,6 +61,10 @@ export async function notifyAssetAdded(username: string, assetType: string, asse
     return sendNotification({ type: 'ASSET_ADDED', username, assetType, assetId });
 }
 
+export async function notifyRoleUpdate(username: string, role: string) {
+    return sendNotification({ type: 'ROLE_UPDATE', username, role });
+}
+
 /**
  * Check if SmartFox notification service is available
  */

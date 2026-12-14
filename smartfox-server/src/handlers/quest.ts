@@ -6,6 +6,7 @@ import type { HandlerContext } from "./context.ts";
 import { withAccount } from "../account.ts";
 import { sendRewardPush } from "../reward-push.ts";
 import { logSafe } from "../log-safe.ts";
+import { signResponse } from "../signed-response.ts";
 
 // "reward.broadcast" - client -> server only. `reward` = JSON
 // SignedResponse<RewardedUserCollectionJsonHelper>. The client has no
@@ -75,12 +76,7 @@ export function handleQuestCompleteObjective(innerParams: SFSObjectData, ctx: Ha
   const objectiveName = isObjectiveName(sent) ? sent : undefined;
   const list = ctx.session.completedObjectives;
   if (objectiveName && !list.includes(objectiveName) && list.length < MAX_OBJECTIVES) list.push(objectiveName);
-  const payload = {
-    goodUntil: 0,
-    signature: "",
-    swid: "",
-    data: ctx.session.completedObjectives,
-  };
+  const payload = signResponse("quest-objectives", ctx.session.swid ?? "", ctx.session.completedObjectives);
   // Same nested-"p" requirement as reward.add.
   const responseParams2 = new SFSObjectWriter()
     .putUtfString("c", "quest.s_obj")
@@ -114,20 +110,15 @@ export function sendStarterRewards(ctx: HandlerContext): void {
   const { session } = ctx;
   if (session.starterRewardsSent || !session.playerSessionId) return;
   session.starterRewardsSent = true;
-  const rewardPayload = {
-    goodUntil: 0,
-    signature: "",
-    swid: "",
-    data: {
-      source: 0,
-      sourceId: "",
-      rewards: {
-        [session.playerSessionId]: {
-          durables: [15, 86],
-        },
+  const rewardPayload = signResponse("reward", session.swid ?? "", {
+    source: 0,
+    sourceId: "",
+    rewards: {
+      [session.playerSessionId]: {
+        durables: [15, 86],
       },
     },
-  };
+  });
   const rewardParams = new SFSObjectWriter()
     .putUtfString("c", "reward.add")
     .putSFSObject("p", new SFSObjectWriter().putUtfString("reward", JSON.stringify(rewardPayload)));

@@ -14,6 +14,7 @@ import { canStart, canStartWith, onPartyGamePlayerQuit, sessionOf, startPartyGam
 import { ACTION_START } from "../party-games/fish-bucket.ts";
 import { onLobbyPropPutAway } from "../party-games/lobby.ts";
 import { logSafe } from "../log-safe.ts";
+import { signResponse } from "../signed-response.ts";
 
 // Client ItemCategory.Consumable and ConsumableItemTemplate values.
 const ITEM_CATEGORY_CONSUMABLE = 1;
@@ -168,16 +169,11 @@ function sendExpiryRewards(item: LiveConsumable): void {
   const coins = Math.max(minCoins, Math.floor(totalCoins / recipients.length));
   for (const { session, send, peer } of recipients) {
     if (!session.playerSessionId) continue;
-    const payload = {
-      goodUntil: 0,
-      signature: "",
-      swid: "",
-      data: {
-        source: REWARD_SOURCE_WORLD_OBJECT,
-        sourceId: String(item.itemId),
-        rewards: { [session.playerSessionId]: { coins } },
-      },
-    };
+    const payload = signResponse("reward", session.swid ?? "", {
+      source: REWARD_SOURCE_WORLD_OBJECT,
+      sourceId: String(item.itemId),
+      rewards: { [session.playerSessionId]: { coins } },
+    });
     withAccount(session, "world object coins", (account) => grantReward(account, { coins }));
     send(extensionPacket("reward.add", new SFSObjectWriter().putUtfString("reward", JSON.stringify(payload))));
     log(`${peer} <- reward.add (${item.type} #${item.itemId}, coins=${coins})`);

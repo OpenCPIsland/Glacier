@@ -3,6 +3,7 @@ import { SFSObjectWriter, encodePacket } from "./sfs-wire.ts";
 import { getByUsername } from "./session-registry.ts";
 import { NOTIFY_PORT } from "./config.ts";
 import { internalRequestStatus } from "./internal-secret.ts";
+import { isRole } from "./commands/roles.ts";
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -26,6 +27,9 @@ function handleNotification(payload: Record<string, unknown>): void {
     const taskCountP = new SFSObjectWriter().putUtfString("t", payload.taskId).putInt("c", payload.counter);
     target.send(encodePacket(1, 13, new SFSObjectWriter().putUtfString("c", "task.c").putSFSObject("p", taskCountP)));
     console.log(`[${new Date().toISOString()}] notify-listener: pushed task.c to ${username} (taskId=${payload.taskId}, counter=${payload.counter})`);
+  } else if (type === "ROLE_UPDATE" && isRole(payload.role)) {
+    if (target.session.signedLogin) target.session.role = payload.role;
+    console.log(`[${new Date().toISOString()}] notify-listener: ${username} is now ${payload.role}${target.session.signedLogin ? "" : " (unsigned login, not applied)"}`);
   } else {
     console.log(`[${new Date().toISOString()}] notify-listener: ${type} for ${username} received, no confirmed wire push for this type yet, not forwarded`);
   }

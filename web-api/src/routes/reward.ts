@@ -19,6 +19,7 @@ import { logSafe } from "../utils/logSafe.ts";
 import express from "express";
 const router = express.Router();
 import * as db from "../database.ts";
+import { checkResponse } from "../utils/signedResponse.ts";
 import config from "../config.ts";
 import { addXpToInternal, getMascotFromQuestId } from "../utils/xp.ts";
 import { generateEquipmentId } from "../utils/session.ts";
@@ -102,6 +103,7 @@ router.put('/reward/v1', (req, res) => {
 const MAX_ROOM_PICKUPS = 200;
 // Slack for the client's clock running ahead of ours.
 const RESPAWN_SLACK_MS = 5000;
+const ROOM_REWARD_VALID_MS = 5 * 60_000;
 
 function respawnReady(room, path, last, now) {
     const pickupable = config.pickupables[room]?.[path];
@@ -114,9 +116,13 @@ function respawnReady(room, path, last, now) {
 }
 
 router.post('/reward/v1/room', (req, res) => {
-console.log('[REWARD] ct=', req.headers['content-type'], 'len=', req.headers['content-length'], 'enc=', req.headers['content-encoding'], 'body=', JSON.stringify(req.body)?.slice(0, 600));
-    const { username } = req.player;
-    const inRoomRewards = req.body?.data || req.body?.Data || req.body || {};
+    const { swid, username } = req.player;
+    const checked = checkResponse('room-reward', req.body, swid, ROOM_REWARD_VALID_MS);
+    if (!checked.ok) {
+        console.log(`[REWARD] ${username} room pickups refused: ${checked.why}`);
+        return res.json({ assets: db.getPlayerAssets(username) });
+    }
+    const inRoomRewards: any = checked.data && typeof checked.data === 'object' ? checked.data : {};
     const room = typeof inRoomRewards.room === 'string' ? inRoomRewards.room : '';
     const collected = inRoomRewards.collected && typeof inRoomRewards.collected === 'object' ? inRoomRewards.collected : {};
     const roomPickupables = Object.hasOwn(config.pickupables, room) ? config.pickupables[room] : {};

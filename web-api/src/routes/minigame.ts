@@ -11,20 +11,9 @@
 import express from "express";
 const router = express.Router();
 import * as db from "../database.ts";
+import { signedResponse } from "../utils/response.ts";
 import { getSessionIdForUser } from "../utils/session.ts"; // adjust path if session.ts lives elsewhere
 import { addXpToInternal } from "../utils/xp.ts";
-
-/**
- * Wrap response in SignedResponse format
- */
-function signedResponse(data, swid) {
-    return {
-        goodUntil: Date.now() + 3600000,
-        swid: swid || '',
-        data: data,
-        signature: 'server_signature'
-    };
-}
 
 // What each prize id pays. Ids are LootTableRewardDefinition.Id values and
 // the amounts are Coins.Amount from each prize's Reward asset.

@@ -273,18 +273,6 @@ function buildJoinRoomData(swid, username, displayName, sessionId, roomIdentifie
 }
 
 /**
- * Wrap response in SignedResponse format
- */
-function signedResponse(data, swid) {
-    return {
-        goodUntil: Date.now() + 3600000, // 1 hour
-        swid: swid,
-        data: data,
-        signature: 'server_signature'
-    };
-}
-
-/**
  * SignedResponse for joinRoomData. The client passes it unchanged to the
  * SmartFox login, and SmartFox checks this signature (utils/joinSignature.ts)
  * before trusting the swid, sessionId, room and userName in it.

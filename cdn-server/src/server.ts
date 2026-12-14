@@ -9,6 +9,7 @@ import express from "express";
 import config from "./config.ts";
 import { logger, errorHandler, notFoundHandler } from "./middleware/index.ts";
 import * as routes from "./routes/index.ts";
+import { logUrl } from "./utils/logSafe.ts";
 
 // Initialize Express app
 const app = express();
@@ -129,7 +130,6 @@ app.use(errorHandler);
 
 function shutdown() {
     console.log('\n[SERVER] Shutting down...');
-    db.closeDatabase();
     process.exit(0);
 }
 

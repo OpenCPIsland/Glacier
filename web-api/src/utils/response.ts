@@ -6,6 +6,7 @@
 
 import config from "../config.ts";
 import { getLevelFromXp } from "./xp.ts";
+import { signResponse } from "./signedResponse.ts";
 
 /**
  * Create a signed response wrapper
@@ -16,12 +17,7 @@ import { getLevelFromXp } from "./xp.ts";
  * @returns {object} Signed response object
  */
 export function signedResponse(data: unknown, swid: string | null = null) {
-    return {
-        goodUntil: Date.now() + 100000,
-        swid: swid || '{SWID}',
-        data: data,
-        signature: 'mock_signature'
-    };
+    return signResponse("api", swid || "", data);
 }
 
 /**
