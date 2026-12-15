@@ -10,7 +10,7 @@ import { htmlResponse, type RouteCtx, type RouteDef } from "../pipeline.ts";
 import type { Store } from "../store.ts";
 import { html, playerText, visible, type SafeHtml } from "../web.ts";
 import { when } from "./fmt.ts";
-import { page } from "./layout.ts";
+import { view } from "./layout.ts";
 import { SWID, playerPath, DOWN, redirect, noPlayer } from "./shared.ts";
 import type { Forms } from "./action-forms.ts";
 import { chatTab } from "./chat.ts";
@@ -34,20 +34,20 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
     const q = (ctx.url.searchParams.get("q") ?? "").trim();
     const form = html`<form class="search" action="/players" method="get" role="search"><input type="search" name="q" value="${q}" placeholder="Find a player by name or id" maxlength="64" required aria-label="Player search"><button type="submit">Search</button></form>`;
     if (q) {
-      if (q.length > 64) return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}<p class="error">Search with 1 to 64 characters.</p>` });
+      if (q.length > 64) return view(ctx, "Players", html`${form}<p class="error">Search with 1 to 64 characters.</p>`, { active: "players" });
       const r = await web(ctx, "POST", "/player/search", { q });
-      if (!r.ok || r.status !== 200) return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}${DOWN}` });
+      if (!r.ok || r.status !== 200) return view(ctx, "Players", html`${form}${DOWN}`, { active: "players" });
       const found = (r.json?.players ?? []) as { swid: string; username: string; displayName: string | null; role: string }[];
       if (found.length === 1) return redirect(playerPath(found[0]!.swid));
       const body = found.length === 0 ? html`<p>No players match “${q}”.</p>`
         : html`<table><thead><tr><th>Player</th><th>Account</th><th>Role</th></tr></thead><tbody>${found.map((p) => html`<tr><td><a href="${playerPath(p.swid)}">${name(p)}</a></td><td>${playerText(p.username)}</td><td>${p.role}</td></tr>`)}</tbody></table>`;
-      return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}${body}` });
+      return view(ctx, "Players", html`${form}${body}`, { active: "players" });
     }
     const on = await online(ctx);
     const rows = on === null ? html`<p class="warn">The game server isn't answering, so the online list is unavailable. Search still works.</p>`
       : on.length === 0 ? html`<p class="muted">Nobody is online.</p>`
       : html`<table><thead><tr><th>Player</th><th>World</th><th>Room</th><th>Role</th><th>Since</th></tr></thead><tbody>${on.map((p) => html`<tr><td><a href="${playerPath(String(p.swid))}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</td><td>${playerText(p.world)}</td><td>${playerText(p.room)}</td><td>${playerText(p.role)}</td><td>${when(p.connectedAt)}</td></tr>`)}</tbody></table>`;
-    return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}<h2>Online now</h2>${rows}${playerDirectorySection(ctx.url)}` });
+    return view(ctx, "Players", html`${form}<h2>Online now</h2>${rows}${playerDirectorySection(ctx.url)}`, { active: "players" });
   }
 
 const TABS = [
@@ -62,9 +62,9 @@ const TABS = [
     const swid = decodeURIComponent(ctx.url.pathname.slice("/players/".length));
     if (!SWID.test(swid)) return noPlayer(ctx);
     const prof = await web(ctx, "POST", "/player/profile", { swid });
-    if (!prof.ok) return page({ title: "Player", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: DOWN });
+    if (!prof.ok) return view(ctx, "Player", DOWN, { active: "players" });
     if (prof.status === 404) return noPlayer(ctx);
-    if (prof.status !== 200) return page({ title: "Player", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: DOWN });
+    if (prof.status !== 200) return view(ctx, "Player", DOWN, { active: "players" });
     const p = prof.json;
     const live = (await online(ctx))?.find((x) => x.swid === swid) ?? null;
     const tabs = TABS.filter(([, , a]) => ok(ctx, a));
@@ -92,14 +92,14 @@ const TABS = [
     else if (tab === "chat") {
       const chat = await chatTab(clients, store, ctx, swid);
       // No audit row, no chat: the view is refused.
-      if (chat === null) return htmlResponse(page({ title: "Player", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">The audit log could not be written, so this chat was not shown. Try again.</p><p><a href="${base}">Back to the player</a></p>` }), 500);
+      if (chat === null) return htmlResponse(view(ctx, "Player", html`<p class="error">The audit log could not be written, so this chat was not shown. Try again.</p><p><a href="${base}">Back to the player</a></p>`, { active: "players" }), 500);
       content = chat;
     } else if (tab === "edit") {
       content = editPlayerTab(ctx, swid);
     } else content = notesTab(ctx, swid);
 
     const body = html`<div class="phead"><div><div class="mono muted">${swid}</div><div>${badges}</div></div></div>${actionBar}${dialogs}${nav}${content}`;
-    return page({ title: visible(p.displayName || p.username), staff: ctx.staff, csrf: ctx.csrf, active: "players", flash: doneMessage(ctx.url.searchParams.get("done")), body });
+    return view(ctx, visible(p.displayName || p.username), body, { active: "players", flash: doneMessage(ctx.url.searchParams.get("done")) });
   }
 
   async function historyTab(ctx: RouteCtx, swid: string): Promise<SafeHtml> {
@@ -148,7 +148,7 @@ const TABS = [
       try { addNote(store, swid, ctx.staff.email, String(ctx.form?.get("body") ?? "")); }
       catch (err) {
         if (!(err instanceof RangeError)) throw err;
-        return htmlResponse(page({ title: "Note", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">${err.message}</p><p><a href="${playerPath(swid)}?tab=notes">Back</a></p>` }), 400);
+        return htmlResponse(view(ctx, "Note", html`<p class="error">${err.message}</p><p><a href="${playerPath(swid)}?tab=notes">Back</a></p>`, { active: "players" }), 400);
       }
       auditNote(ctx, swid, "add", "ok");
       return redirect(`${playerPath(swid)}?tab=notes&done=note-added`);
@@ -162,8 +162,8 @@ const TABS = [
       const swid = decodeURIComponent(parts[2] ?? ""), id = Number(parts[4]);
       if (!SWID.test(swid) || !Number.isInteger(id)) return noPlayer(ctx);
       const res = deleteNote(store, swid, id, ctx.staff);
-      if (res === "none") return htmlResponse(page({ title: "Note", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p>No such note.</p>` }), 404);
-      if (res === "not yours") { auditNote(ctx, swid, `delete #${id}`, "denied", "not the author"); return htmlResponse(page({ title: "Note", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">Only the author, or an admin, can delete a note.</p>` }), 403); }
+      if (res === "none") return htmlResponse(view(ctx, "Note", html`<p>No such note.</p>`, { active: "players" }), 404);
+      if (res === "not yours") { auditNote(ctx, swid, `delete #${id}`, "denied", "not the author"); return htmlResponse(view(ctx, "Note", html`<p class="error">Only the author, or an admin, can delete a note.</p>`, { active: "players" }), 403); }
       auditNote(ctx, swid, `delete #${id}`, "ok");
       return redirect(`${playerPath(swid)}?tab=notes&done=note-deleted`);
     },
@@ -176,7 +176,7 @@ const TABS = [
       if (!SWID.test(swid)) return noPlayer(ctx);
       if (method === "GET") return forms.page(ctx, swid, kind);
       const res = await actions.run(kind, ctx, swid);
-      if ("error" in res) return htmlResponse(page({ title: "Not done", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">${res.error}</p><p><a href="${playerPath(swid)}">Back to the player</a></p>` }), res.status);
+      if ("error" in res) return htmlResponse(view(ctx, "Not done", html`<p class="error">${res.error}</p><p><a href="${playerPath(swid)}">Back to the player</a></p>`, { active: "players" }), res.status);
       return redirect(`${playerPath(swid)}?done=${res.done}`);
     },
   });

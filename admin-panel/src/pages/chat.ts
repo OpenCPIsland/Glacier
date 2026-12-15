@@ -9,7 +9,7 @@ import { htmlResponse, type RouteCtx, type RouteDef } from "../pipeline.ts";
 import type { Store } from "../store.ts";
 import { html, playerText, type SafeHtml } from "../web.ts";
 import { when } from "./fmt.ts";
-import { page } from "./layout.ts";
+import { view } from "./layout.ts";
 import { DOWN, playerPath, redirect } from "./shared.ts";
 
 type ChatRow = { id: number; swid: string; username: string; room: string | null; original: string; shown: string; status: "sent" | "masked" | "blocked" | "muted"; createdAt: string };
@@ -109,7 +109,7 @@ export function chatRoutes(clients: Clients, store: Store): { exact: Record<stri
 <label>Keep chat for (days, 1-365) <input name="days" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" required value="${days ?? ""}"></label>
 <label>Reason <input name="reason" maxlength="500" required></label>
 <button type="submit">Save retention</button></form>` : "";
-      const wrap = (inner: SafeHtml | string) => page({ title: "Chat search", staff: ctx.staff, csrf: ctx.csrf, active: "more", flash: doneMessage(sp.get("done")), body: html`<p class="muted">${NOTE}</p>${form}${inner}${keep}${form2}` });
+      const wrap = (inner: SafeHtml | string) => view(ctx, "Chat search", html`<p class="muted">${NOTE}</p>${form}${inner}${keep}${form2}`, { flash: doneMessage(sp.get("done")) });
 
       if (!fromRaw || !toRaw) return wrap("");
       const from = toIso(fromRaw), to = toIso(toRaw);
@@ -132,7 +132,7 @@ export function chatRoutes(clients: Clients, store: Store): { exact: Record<stri
       const f = ctx.form!;
       const reason = String(f.get("reason") ?? "").trim();
       const daysRaw = String(f.get("days") ?? "").trim();
-      const msg = (text: string, status: number) => htmlResponse(page({ title: "Chat retention", staff: ctx.staff, csrf: ctx.csrf, active: "more", body: html`<p class="error">${text}</p><p><a href="/chat">Back to chat</a></p>` }), status);
+      const msg = (text: string, status: number) => htmlResponse(view(ctx, "Chat retention", html`<p class="error">${text}</p><p><a href="/chat">Back to chat</a></p>`), status);
       const audit = (result: "ok" | "error" | "unreachable", params: unknown, detail: string | null) => {
         try { appendAudit(store, { actor: ctx.staff.email, role: ctx.staff.role, action: "chat.retention", target: "setting:chat_log_retention_days", params, reason, result, detail }); }
         catch (err) { console.error(`[PANEL] audit write failed (chat.retention): ${(err as Error).message}`); }

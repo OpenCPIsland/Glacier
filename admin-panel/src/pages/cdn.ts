@@ -16,7 +16,7 @@ import type { RouteCtx, RouteDef } from "../pipeline.ts";
 import { htmlResponse } from "../pipeline.ts";
 import type { Store } from "../store.ts";
 import { html, type SafeHtml } from "../web.ts";
-import { page, errorPage } from "./layout.ts";
+import { view, errorPage } from "./layout.ts";
 
 const PLATFORMS = ["standalonewindows64", "standaloneosx", "standalonelinux64", "android", "ios", "webgl"];
 const WARNING = "Builds not on this list get the forced-upgrade screen. Turning the CDN off fixes it on their next boot.";
@@ -41,7 +41,7 @@ export function cdnRoutes(clients: Clients, store: Store, uploads: UploadSetting
       return { ok: true, config: r.json.config, releases };
     }
     const why = r.ok ? `HTTP ${r.status}` : r.detail;
-    return { ok: false, res: htmlResponse(page({ title: "CDN", staff: ctx.staff, csrf: ctx.csrf, body: html`<p class="error">Couldn't load the CDN settings: ${why}</p>` }), 502) };
+    return { ok: false, res: htmlResponse(view(ctx, "CDN", html`<p class="error">Couldn't load the CDN settings: ${why}</p>`), 502) };
   };
 
   function releasesSection(ctx: RouteCtx, releases: Release[], edit: boolean): SafeHtml {
@@ -58,10 +58,7 @@ export function cdnRoutes(clients: Clients, store: Store, uploads: UploadSetting
     const edit = can(ctx.staff.role, ctx.staff.extras, "cdn.edit");
     const status = html`<p>The CDN is <b>${c.enabled ? "on" : "off"}</b> (${c.setAt ? html`set by ${c.setBy ?? "?"} at ${c.setAt}` : html`never set`}).</p><p class="warn">${WARNING}</p>`;
     if (!edit) {
-      return page({
-        title: "CDN", staff: ctx.staff, csrf: ctx.csrf,
-        body: html`${banner ?? html``}${status}<table><thead><tr><th>Client</th><th>Platform</th><th>Content version</th><th>Release</th></tr></thead><tbody>${c.entries.map((e) => html`<tr><td>${e.client}</td><td>${e.platform}</td><td><code>${e.contentVersion}</code></td><td>${e.release ?? ""}</td></tr>`)}</tbody></table>${releasesSection(ctx, releases, false)}`,
-      });
+      return view(ctx, "CDN", html`${banner ?? html``}${status}<table><thead><tr><th>Client</th><th>Platform</th><th>Content version</th><th>Release</th></tr></thead><tbody>${c.entries.map((e) => html`<tr><td>${e.client}</td><td>${e.platform}</td><td><code>${e.contentVersion}</code></td><td>${e.release ?? ""}</td></tr>`)}</tbody></table>${releasesSection(ctx, releases, false)}`);
     }
     const select = (cur: string) => html`<select name="platform">${PLATFORMS.map((p) => html`<option value="${p}"${p === cur ? html` selected` : html``}>${p}</option>`)}</select>`;
     // A row naming a release that isn't listed (deleted from disk) keeps its choice, so a save doesn't silently drop it.
@@ -73,14 +70,11 @@ export function cdnRoutes(clients: Clients, store: Store, uploads: UploadSetting
     };
     const rows = [...c.entries.map((e, i) => html`<tr><td><input name="client" value="${e.client}"></td><td>${select(e.platform)}</td><td><input name="contentVersion" value="${e.contentVersion}" size="42"></td><td>${releaseSelect(e.release ?? "", e.platform)}</td><td><label><input type="checkbox" name="remove" value="${i}"> remove</label></td></tr>`),
       html`<tr><td><input name="client" placeholder="1.15.0"></td><td>${select("")}</td><td><input name="contentVersion" size="42" placeholder="40 hex characters"></td><td>${releaseSelect("")}</td><td class="muted">new row</td></tr>`];
-    return page({
-      title: "CDN", staff: ctx.staff, csrf: ctx.csrf,
-      body: html`${banner ?? html``}${status}<form method="post" action="/cdn/save"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="rev" value="${c.setAt ?? "none"}">
+    return view(ctx, "CDN", html`${banner ?? html``}${status}<form method="post" action="/cdn/save"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="rev" value="${c.setAt ?? "none"}">
 <p><label><input type="checkbox" name="enabled" value="1"${c.enabled ? html` checked` : html``}> CDN on</label></p>
 <table><thead><tr><th>Client</th><th>Platform</th><th>Content version</th><th>Content</th><th></th></tr></thead><tbody>${rows}</tbody></table>
 <p><label>Import rows (JSON printed by tools/cdn-seed-versions.ts)<br><textarea name="import" rows="4" cols="80"></textarea></label></p>
-<button>Review…</button></form>${releasesSection(ctx, releases, true)}`,
-    });
+<button>Review…</button></form>${releasesSection(ctx, releases, true)}`);
   }
 
   const staleCopy = "The CDN settings changed since you opened this page (another owner may have edited them). Go back to CDN and try again.";
@@ -176,17 +170,14 @@ export function cdnRoutes(clients: Clients, store: Store, uploads: UploadSetting
 
         if (!confirmed) {
           const headline = current.enabled === after.enabled ? (after.enabled ? "Keep the CDN on" : "Keep the CDN off") : after.enabled ? "Turn the CDN on" : "Turn the CDN off";
-          return page({
-            title: "Confirm", staff: ctx.staff, csrf: ctx.csrf,
-            body: html`<p><b>${headline}</b> with ${after.entries.length} build(s).</p>
+          return view(ctx, "Confirm", html`<p><b>${headline}</b> with ${after.entries.length} build(s).</p>
 <p>Added: ${added.length ? added.map((e) => html`<code>${label(e)}</code> `) : html`none`}</p>
 <p>Removed: ${gone.length ? gone.map((e) => html`<code>${label(e)}</code> `) : html`none`}</p>
 ${after.enabled ? html`<p class="warn">${WARNING}</p>` : html``}
 <form method="post" action="/cdn/save"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="rev" value="${rev}">
 ${after.enabled ? html`<input type="hidden" name="enabled" value="1">` : html``}
 ${after.entries.map((e) => html`<input type="hidden" name="client" value="${e.client}"><input type="hidden" name="platform" value="${e.platform}"><input type="hidden" name="contentVersion" value="${e.contentVersion}"><input type="hidden" name="release" value="${e.release ?? ""}">`)}
-<input type="hidden" name="confirm" value="1"><button>Confirm</button> <a href="/cdn">Cancel</a></form>`,
-          });
+<input type="hidden" name="confirm" value="1"><button>Confirm</button> <a href="/cdn">Cancel</a></form>`);
         }
 
         appendAudit(store, {

@@ -5,11 +5,11 @@ import { htmlResponse, type RouteCtx, type RouteDef } from "../pipeline.ts";
 import type { Store } from "../store.ts";
 import { APPLIES_TO, listTemplates, setTemplateDisabled, upsertTemplate, type AppliesTo } from "../templates.ts";
 import { html, visible } from "../web.ts";
-import { page } from "./layout.ts";
+import { view } from "./layout.ts";
 import { redirect } from "./shared.ts";
 
 export function templateRoutes(store: Store): { exact: Record<string, RouteDef>; match(method: string, pathname: string): RouteDef | null } {
-  const msg = (ctx: RouteCtx, text: string, status: number) => htmlResponse(page({ title: "Reason templates", staff: ctx.staff, csrf: ctx.csrf, active: "more", body: html`<p class="error">${text}</p><p><a href="/templates">Back to templates</a></p>` }), status);
+  const msg = (ctx: RouteCtx, text: string, status: number) => htmlResponse(view(ctx, "Reason templates", html`<p class="error">${text}</p><p><a href="/templates">Back to templates</a></p>`), status);
   const audit = (ctx: RouteCtx, target: string, params: unknown, result: "ok" | "failed", detail = "") => {
     try { appendAudit(store, { actor: ctx.staff.email, role: ctx.staff.role, action: "templates.edit", target, params, reason: null, result, detail }); }
     catch (err) { console.error(`[PANEL] audit write failed (templates.edit): ${(err as Error).message}`); }
@@ -23,7 +23,7 @@ export function templateRoutes(store: Store): { exact: Record<string, RouteDef>;
       const rows = all.map((t) => html`<tr${t.disabled ? html` class="muted"` : ""}><td colspan="2"><form method="post" action="/templates" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="id" value="${t.id}"><input name="label" value="${visible(t.label)}" maxlength="80" required aria-label="Label"><select name="applies_to" aria-label="Applies to">${opts(t.appliesTo)}</select><input type="number" name="sort" value="${t.sort}" min="-1000" max="1000" aria-label="Order"><button type="submit">Save</button></form></td>
 <td><form method="post" action="/templates/${t.id}/toggle"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button type="submit" class="ghost">${t.disabled ? "Enable" : "Disable"}</button></form></td></tr>`);
       const add = html`<h2>Add a template</h2><form method="post" action="/templates" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input name="label" maxlength="80" required placeholder="Label" aria-label="Label"><select name="applies_to" aria-label="Applies to">${opts("any")}</select><input type="number" name="sort" value="0" min="-1000" max="1000" aria-label="Order"><button type="submit">Add</button></form>`;
-      return page({ title: "Reason templates", staff: ctx.staff, csrf: ctx.csrf, active: "more", body: html`<p class="muted">Shown as chips in the kick, mute, warn and ban forms. Disabled ones stay in old audit entries but aren't offered.</p><table><thead><tr><th colspan="2">Label · applies to · order</th><th></th></tr></thead><tbody>${rows}</tbody></table>${add}` });
+      return view(ctx, "Reason templates", html`<p class="muted">Shown as chips in the kick, mute, warn and ban forms. Disabled ones stay in old audit entries but aren't offered.</p><table><thead><tr><th colspan="2">Label · applies to · order</th><th></th></tr></thead><tbody>${rows}</tbody></table>${add}`);
     },
   };
 

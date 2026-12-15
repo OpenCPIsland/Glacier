@@ -32,7 +32,7 @@ import {
 import { exportPlayerData } from "../../../web-api/src/services/playerData.ts";
 import { hashPassword, MIN_PASSWORD, MAX_PASSWORD } from "../../../web-api/src/utils/passwords.ts";
 import { when } from "./fmt.ts";
-import { page } from "./layout.ts";
+import { view } from "./layout.ts";
 import { SWID, playerPath, redirect } from "./shared.ts";
 
 // ---- constants -------------------------------------------------------------
@@ -348,7 +348,7 @@ export function playerAdminRoutes(_clients: Clients, store: Store): {
     const editUrl = (swid: string, gmsg?: string) => `${playerPath(swid)}${qs({ tab: "edit", gmsg })}`;
 
     const fail = (ctx: RouteCtx, text: string, status: number, swid?: string) =>
-        htmlResponse(page({ title: "Player", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">${text}</p><p><a href="${swid && SWID.test(swid) ? editUrl(swid) : "/players"}">Back</a></p>` }), status);
+        htmlResponse(view(ctx, "Player", html`<p class="error">${text}</p><p><a href="${swid && SWID.test(swid) ? editUrl(swid) : "/players"}">Back</a></p>`, { active: "players" }), status);
 
     const audit = (ctx: RouteCtx, swid: string, op: string, result: "ok" | "failed", detail = "", params: Record<string, unknown> = {}) => {
         try { appendAudit(store, { actor: ctx.staff.email, role: ctx.staff.role, action: "players.edit", target: swid, params: { op, ...params }, reason: null, result, detail }); }
@@ -500,7 +500,7 @@ export function playerAdminRoutes(_clients: Clients, store: Store): {
             },
             "GET /sessions": {
                 action: "players.view", method: "GET",
-                async run(ctx) { return page({ title: "Sessions", staff: ctx.staff, csrf: ctx.csrf, active: "sessions", body: sessionsBody(ctx) }); },
+                async run(ctx) { return view(ctx, "Sessions", sessionsBody(ctx), { active: "sessions" }); },
             },
 
             "GET /glacier/export": exportRoute,
