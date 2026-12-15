@@ -316,7 +316,7 @@ function sessionsBody(ctx: RouteCtx): SafeHtml {
 <select name="platform" aria-label="Platform">${option("", "All platforms", platform)}${option("cpi", "Club Penguin Island", platform)}${option("mix", "Disney Mix", platform)}</select>
 <input type="hidden" name="sort" value="${sortCur}"><input type="hidden" name="dir" value="${dir}">
 <label><input type="checkbox" name="expired" value="1"${showExpired ? html` checked` : html``}> Show expired</label>
-<button type="submit">Apply</button> <a href="/sessions">Reset</a> <a class="btn" href="/sessions${qs(keep)}">Refresh</a></form>`;
+<button type="submit">Apply</button> <a class="btn" href="/sessions">Reset</a> <a class="btn" href="/sessions${qs(keep)}">Refresh</a></form>`;
 
     const head = sortHeader("/sessions", keep, sortCur, dir);
     const list = rows.map((s) => {
