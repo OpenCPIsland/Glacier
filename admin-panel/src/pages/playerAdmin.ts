@@ -109,6 +109,8 @@ function loadTarget(swid: string): Target | null {
 export const penguin = (
     p: {
         swid: string;
+        username?: string | null;
+        accountName?: string | null;
         avatarThumbVersion?: string | number | null;
         avatarImageVersion?: string | number | null;
         avatar_thumb_version?: string | number | null;
@@ -116,12 +118,24 @@ export const penguin = (
     },
     size = 36
 ): SafeHtml => {
-    const thumbVer = Number(p.avatarThumbVersion ?? p.avatar_thumb_version ?? 0);
-    const imgVer = Number(p.avatarImageVersion ?? p.avatar_image_version ?? 0);
-    const thumb = size <= 36 && thumbVer > 0 ? 1 : 0;
-    const v = thumb ? thumbVer : imgVer || thumbVer;
-    if (!v) return html``;
-    return html`<span class="pavatar${size > 36 ? " lg" : ""}"><img src="/glacier/avatar${qs({ swid: p.swid, thumb, v: String(v) })}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async"></span>`;
+    const rawSwid = String(p.swid ?? "").trim();
+    const swid = rawSwid && !rawSwid.startsWith("{") ? `{${rawSwid}}` : rawSwid;
+    let thumbVer = Number(p.avatarThumbVersion ?? p.avatar_thumb_version ?? 0);
+    let imgVer = Number(p.avatarImageVersion ?? p.avatar_image_version ?? 0);
+    if (!thumbVer && !imgVer && swid) {
+        try {
+            const uname = p.username ?? p.accountName;
+            const target = uname ? { swid, username: uname } : db.getPlayerBySwid(swid);
+            if (target) {
+                if (currentAvatarThumb(target.swid, target.username)) thumbVer = 1;
+                if (currentAvatarImage(target.swid, target.username)) imgVer = 1;
+            }
+        } catch {}
+    }
+    if (!thumbVer && !imgVer) return html``;
+    const thumb = (size <= 36 || !imgVer) && thumbVer > 0 ? 1 : 0;
+    const v = thumb ? thumbVer : imgVer;
+    return html`<span class="pavatar${size > 36 ? " lg" : ""}"><img src="/glacier/avatar${qs({ swid, thumb, v: String(v) })}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async"></span>`;
 };
 
 /** The player directory, with filters kept in the query string. `base` is the page it sits on. */
@@ -522,24 +536,38 @@ export function playerAdminRoutes(_clients: Clients, store: Store): {
                 async run(ctx) { return view(ctx, "Sessions", sessionsBody(ctx), { active: "sessions" }); },
             },
 
+// A player's penguin picture (png). The version in the URL lets the browser keep it.
             // A player's penguin picture (png). The version in the URL lets the browser keep it.
+// A player's penguin picture (png). The version in the URL lets the browser keep it.
             "GET /glacier/avatar": {
                 action: "players.view", method: "GET",
                 async run(ctx) {
-                    const swid = (ctx.url.searchParams.get("swid") ?? "").trim();
+                    const rawSwid = (ctx.url.searchParams.get("swid") ?? "").trim();
+                    const swid = rawSwid && !rawSwid.startsWith("{") ? `{${rawSwid}}` : rawSwid;
                     const notFound = () => withHeaders(new Response("No penguin picture yet", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }));
                     if (!SWID.test(swid)) return notFound();
                     let image: { png: Uint8Array | ArrayBuffer } | null = null;
                     try {
                         const target = db.getPlayerBySwid(swid);
-                        if (target) image = (ctx.url.searchParams.get("thumb") === "1" ? currentAvatarThumb(target.swid, target.username) : null) ?? currentAvatarImage(target.swid, target.username);
+                        if (target) {
+                            const rawThumb = currentAvatarThumb(target.swid, target.username);
+                            const thumbImg = rawThumb && rawThumb.png.byteLength >= 1024 ? rawThumb : null;
+                            const fullImg = currentAvatarImage(target.swid, target.username);
+                            image = ctx.url.searchParams.get("thumb") === "1"
+                                ? (thumbImg ?? fullImg)
+                                : (fullImg ?? thumbImg);
+                        }
                     } catch (err) {
                         console.error(`[PANEL] avatar failed: ${(err as Error).message}`);
                     }
                     if (!image) return notFound();
+                    const vParam = Number(ctx.url.searchParams.get("v") ?? 0);
+                    const cacheControl = vParam > 1
+                        ? "private, max-age=31536000, immutable"
+                        : "private, max-age=60, must-revalidate";
                     return withHeaders(new Response(image.png as BodyInit, {
                         status: 200,
-                        headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" }
+                        headers: { "Content-Type": "image/png", "Cache-Control": cacheControl, "X-Content-Type-Options": "nosniff" }
                     }));
                 },
             },

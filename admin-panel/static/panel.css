@@ -92,6 +92,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 
 /* Player pages */
 .phead { margin-bottom: .6rem; }
+.phead h1 { margin: 0 }
 .pill { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 500; background: var(--surface-2); border: 1px solid var(--line); }
 .pill.ok { color: var(--ok); } .pill.bad { color: var(--err-line); } .pill.warn { color: var(--warn-line); }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
