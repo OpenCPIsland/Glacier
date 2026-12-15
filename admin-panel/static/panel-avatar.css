@@ -1,0 +1,44 @@
+/* Player directory: penguin picture + username cell. */
+.pcell {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+/* Every cell in a row that has a picture is centered, so the username lines up with the other columns. */
+tr:has(.pcell) > td {
+    vertical-align: middle;
+}
+.pavatar {
+    flex: none;
+    display: block;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 2px solid #fff;
+    box-sizing: border-box;
+    overflow: hidden;
+    background: #dcebf8 url("avatar-bg.png") center / cover no-repeat;
+    box-shadow: 0 2px 6px rgba(10, 24, 46, 0.12);
+}
+.pavatar img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.phead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pavatar.lg {
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+}
+
+.pavatar.lg img {
+  width: 100%;
+  height: 100%;
+}

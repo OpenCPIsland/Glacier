@@ -13,8 +13,8 @@ export type { NavKey };
 // The pages outside the main four, for anything that still imports this name.
 export const MORE_LINKS = NAV.filter((n) => !n.key);
 
-export function page(opts: { title: string; staff: StaffRow; csrf: string; body: SafeHtml; active?: NavKey; openReports?: number | null; flash?: string | null }): SafeHtml {
-  const { title, staff, csrf, body, active = "more", flash = null } = opts;
+export function page(opts: { title: string; staff: StaffRow; csrf: string; body: SafeHtml; active?: NavKey; openReports?: number | null; flash?: string | null; heading?: boolean }): SafeHtml {
+  const { title, staff, csrf, body, active = "more", flash = null, heading = true } = opts;
   const openReports = opts.openReports ?? knownOpenReports;
   const ok = (action: string) => can(staff.role, staff.extras, action);
   const allowed = NAV.filter((n) => ok(n.action));
@@ -29,11 +29,11 @@ export function page(opts: { title: string; staff: StaffRow; csrf: string; body:
   return html`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${title} · Glacier</title><link rel="stylesheet" href="/static/panel.css"><link rel="stylesheet" href="/static/cards.css"></head>
+<title>${title} · Glacier</title><link rel="stylesheet" href="/static/panel.css"><link rel="stylesheet" href="/static/cards.css"><link rel="stylesheet" href="/static/panel-avatar.css"></head>
 <body>
 <div class="shell">
 <nav class="side" aria-label="Main"><div class="brand">Glacier</small></div>${side}<div class="who">${staff.email}<br>${staff.role}</div></nav>
-<main><h1>${title}</h1>${flash ? html`<div class="flash" role="status">${flash}</div>` : ""}${body}</main>
+<main>${heading ? html`<h1>${title}</h1>` : ""}${flash ? html`<div class="flash" role="status">${flash}</div>` : ""}${body}</main>
 </div>
 <nav class="tabbar" aria-label="Main">${bar}</nav>
 <form id="csrf" hidden><input type="hidden" name="_csrf" value="${csrf}"></form>
@@ -41,7 +41,7 @@ export function page(opts: { title: string; staff: StaffRow; csrf: string; body:
 }
 
 /** A full page for the signed-in staff member: what route handlers use. */
-export const view = (ctx: RouteCtx, title: string, body: SafeHtml, more: { active?: NavKey; flash?: string | null } = {}): SafeHtml =>
+export const view = (ctx: RouteCtx, title: string, body: SafeHtml, more: { active?: NavKey; flash?: string | null; heading?: boolean } = {}): SafeHtml =>
   page({ title, body, staff: ctx.staff, csrf: ctx.csrf, ...more });
 
 export function errorPage(status: number, message: string): SafeHtml {

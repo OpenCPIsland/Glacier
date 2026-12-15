@@ -1,6 +1,13 @@
 // The panel's one script. Text only: values are written with textContent,
 // DOM nodes are built with createElement, never from HTML strings.
 (() => {
+    // Remove avatar frames cleanly if an image fails to load (404).
+    document.addEventListener("error", (e) => {
+        if (e.target instanceof HTMLImageElement && e.target.closest(".pavatar")) {
+            e.target.closest(".pavatar").remove();
+        }
+    }, true);
+
     // Times: <time datetime="ISO">… UTC</time> → the viewer's local time.
     const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
     for (const t of document.querySelectorAll("time[datetime]")) {

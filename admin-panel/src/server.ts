@@ -175,6 +175,8 @@ const routes: Record<string, RouteDef> = {
   "GET /static/app.js": staticFile("app.js", "text/javascript; charset=utf-8"),
   "GET /static/panel.css": staticFile("panel.css", "text/css; charset=utf-8"),
   "GET /static/cards.css": staticFile("cards.css", "text/css; charset=utf-8"),
+  "GET /static/panel-avatar.css": staticFile("panel-avatar.css", "text/css; charset=utf-8"),
+  "GET /static/avatar-bg.png": staticFile("avatar-bg.png", "image/png"),
 };
 // Fonts and their licenses: a fixed list, never a path taken from the request.
 for (const [name, type] of [["Inter-Regular.woff2", "font/woff2"], ["Inter-Medium.woff2", "font/woff2"], ["Inter-SemiBold.woff2", "font/woff2"], ["JetBrainsMono-Regular.woff2", "font/woff2"], ["JetBrainsMono-Medium.woff2", "font/woff2"], ["OFL-Inter.txt", "text/plain; charset=utf-8"], ["OFL-JetBrainsMono.txt", "text/plain; charset=utf-8"]] as const) {

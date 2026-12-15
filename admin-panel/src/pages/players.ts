@@ -14,8 +14,9 @@ import { view } from "./layout.ts";
 import { SWID, playerPath, DOWN, redirect, noPlayer } from "./shared.ts";
 import type { Forms } from "./action-forms.ts";
 import { chatTab } from "./chat.ts";
-import { editPlayerTab, playerDirectorySection } from "./playerAdmin.ts";
 import { ACTION_OF, type Actions, type Kind } from "../actions.ts";
+import { editPlayerTab, penguin, playerDirectorySection } from "./playerAdmin.ts";
+import * as db from "../../../web-api/src/database.ts";
 
 export { playerPath };
 
@@ -46,11 +47,20 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
     const on = await online(ctx);
     const rows = on === null ? html`<p class="warn">The game server isn't answering, so the online list is unavailable. Search still works.</p>`
       : on.length === 0 ? html`<p class="muted">Nobody is online.</p>`
-      : html`<table><thead><tr><th>Player</th><th>World</th><th>Room</th><th>Role</th><th>Since</th></tr></thead><tbody>${on.map((p) => html`<tr><td><a href="${playerPath(String(p.swid))}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</td><td>${playerText(p.world)}</td><td>${playerText(p.room)}</td><td>${playerText(p.role)}</td><td>${when(p.connectedAt)}</td></tr>`)}</tbody></table>`;
+      : html`<table><thead><tr><th>Player</th><th>World</th><th>Room</th><th>Role</th><th>Since</th></tr></thead><tbody>${on.map((p) => {
+          const swid = String(p.swid);
+          let avatar: SafeHtml = html``;
+          try {
+            const row = db.getPlayerBySwid(swid);
+            if (row) avatar = penguin(row);
+          } catch {}
+          return html`<tr><td><div class="pcell">${avatar}<a href="${playerPath(swid)}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</div></td><td>${playerText(p.world)}</td><td>${playerText(p.room)}</td><td>${playerText(p.role)}</td><td>${when(p.connectedAt)}</td></tr>`;
+        })}</tbody></table>`;
+
     return view(ctx, "Players", html`${form}<h2>Online now</h2>${rows}${playerDirectorySection(ctx.url)}`, { active: "players" });
   }
 
-const TABS = [
+  const TABS = [
     ["edit", "Edit", "players.view"],
     ["chat", "Chat", "chat.view"],
     ["reports", "Reports", "reports.view"],
@@ -98,8 +108,15 @@ const TABS = [
       content = editPlayerTab(ctx, swid);
     } else content = notesTab(ctx, swid);
 
-    const body = html`<div class="phead"><div><div class="mono muted">${swid}</div><div>${badges}</div></div></div>${actionBar}${dialogs}${nav}${content}`;
-    return view(ctx, visible(p.displayName || p.username), body, { active: "players", flash: doneMessage(ctx.url.searchParams.get("done")) });
+    let avatar: SafeHtml = html``;
+    try {
+      const row = db.getPlayerBySwid(swid);
+      if (row) avatar = penguin(row, 72);
+    } catch {}
+
+    const displayTitle = visible(p.displayName || p.username);
+    const body = html`<div class="phead">${avatar}<div><h1>${displayTitle}</h1><div class="mono muted">${swid}</div><div>${badges}</div></div></div>${actionBar}${dialogs}${nav}${content}`;
+    return view(ctx, displayTitle, body, { active: "players", flash: doneMessage(ctx.url.searchParams.get("done")), heading: false });
   }
 
   async function historyTab(ctx: RouteCtx, swid: string): Promise<SafeHtml> {

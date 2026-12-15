@@ -29,6 +29,7 @@ import {
     removePlayerQuest,
     type OpResult
 } from "../../../web-api/src/routes/dashboard.ts";
+import { currentAvatarImage, currentAvatarThumb } from "../../../web-api/src/services/avatarImages.ts";
 import { exportPlayerData } from "../../../web-api/src/services/playerData.ts";
 import { hashPassword, MIN_PASSWORD, MAX_PASSWORD } from "../../../web-api/src/utils/passwords.ts";
 import { when } from "./fmt.ts";
@@ -105,6 +106,24 @@ function loadTarget(swid: string): Target | null {
 
 // ---- directory -------------------------------------------------------------
 
+export const penguin = (
+    p: {
+        swid: string;
+        avatarThumbVersion?: string | number | null;
+        avatarImageVersion?: string | number | null;
+        avatar_thumb_version?: string | number | null;
+        avatar_image_version?: string | number | null;
+    },
+    size = 36
+): SafeHtml => {
+    const thumbVer = Number(p.avatarThumbVersion ?? p.avatar_thumb_version ?? 0);
+    const imgVer = Number(p.avatarImageVersion ?? p.avatar_image_version ?? 0);
+    const thumb = size <= 36 && thumbVer > 0 ? 1 : 0;
+    const v = thumb ? thumbVer : imgVer || thumbVer;
+    if (!v) return html``;
+    return html`<span class="pavatar${size > 36 ? " lg" : ""}"><img src="/glacier/avatar${qs({ swid: p.swid, thumb, v: String(v) })}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async"></span>`;
+};
+
 /** The player directory, with filters kept in the query string. `base` is the page it sits on. */
 export function directoryBody(url: URL, base = "/players"): SafeHtml {
     const sp = url.searchParams;
@@ -130,7 +149,7 @@ export function directoryBody(url: URL, base = "/players"): SafeHtml {
 <button type="submit">Search</button>${q || status ? html` <a href="${base}">Clear</a>` : ""}</form>`;
 
     const rows = data.players.map((p) => html`<tr>
-<td><a href="${playerPath(p.swid)}">${playerText(p.username)}</a></td><td>${playerText(p.displayName)}</td>
+<td><div class="pcell">${penguin(p)}<a href="${playerPath(p.swid)}">${playerText(p.username)}</a></div></td><td>${playerText(p.displayName)}</td>
 <td>${p.email ? playerText(p.email) : p.parentEmail ? html`${playerText(p.parentEmail)} <span class="muted">(parent)</span>` : html`<span class="muted">–</span>`}</td>
 <td>${num(p.coins)}</td><td>${playtime(p.playtimeSeconds)}</td><td>${p.role}</td>
 <td>${p.banned ? html`<span class="pill bad">Banned</span> ` : ""}${p.muted ? html`<span class="pill warn">Muted</span> ` : ""}${p.online ? html`<span class="pill ok">Online</span>` : html`<span class="pill">Offline</span>`}</td>
@@ -503,6 +522,27 @@ export function playerAdminRoutes(_clients: Clients, store: Store): {
                 async run(ctx) { return view(ctx, "Sessions", sessionsBody(ctx), { active: "sessions" }); },
             },
 
+            // A player's penguin picture (png). The version in the URL lets the browser keep it.
+            "GET /glacier/avatar": {
+                action: "players.view", method: "GET",
+                async run(ctx) {
+                    const swid = (ctx.url.searchParams.get("swid") ?? "").trim();
+                    const notFound = () => withHeaders(new Response("No penguin picture yet", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }));
+                    if (!SWID.test(swid)) return notFound();
+                    let image: { png: Uint8Array | ArrayBuffer } | null = null;
+                    try {
+                        const target = db.getPlayerBySwid(swid);
+                        if (target) image = (ctx.url.searchParams.get("thumb") === "1" ? currentAvatarThumb(target.swid, target.username) : null) ?? currentAvatarImage(target.swid, target.username);
+                    } catch (err) {
+                        console.error(`[PANEL] avatar failed: ${(err as Error).message}`);
+                    }
+                    if (!image) return notFound();
+                    return withHeaders(new Response(image.png as BodyInit, {
+                        status: 200,
+                        headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" }
+                    }));
+                },
+            },
             "GET /glacier/export": exportRoute,
             "POST /glacier/update": update,
             "POST /glacier/role": role,
