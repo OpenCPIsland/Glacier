@@ -16,6 +16,7 @@ type ChatRow = { id: number; swid: string; username: string; room: string | null
 type Fetched =
   | { kind: "ok"; rows: ChatRow[]; next: number | null }
   | { kind: "down" }
+  | { kind: "failed"; status: number; error: string }
   | { kind: "refused"; error: string }
   | { kind: "audit" };
 
@@ -29,9 +30,16 @@ const qs = (o: Record<string, string | undefined>) => {
 /** Fetches a page of chat, then writes the audit row. Fails closed: no audit row, no rows returned. */
 async function audited(clients: Clients, store: Store, ctx: RouteCtx, path: string, body: unknown, target: string, params: Record<string, unknown>): Promise<Fetched> {
   const r = await clients.callWebApi(ctx.actor, "chat.view", "POST", path, body);
-  if (!r.ok) return { kind: "down" };
+  if (!r.ok) {
+    console.error(`[PANEL] chat: no answer from the web API for ${path}: ${r.detail}`);
+    return { kind: "down" };
+  }
   if (r.status === 400) return { kind: "refused", error: String(r.json?.error ?? "refused") };
-  if (r.status !== 200 || !Array.isArray(r.json?.rows)) return { kind: "down" };
+  if (r.status !== 200 || !Array.isArray(r.json?.rows)) {
+    const error = String(r.json?.error ?? (r.status === 200 ? "the reply had no rows" : "no error message"));
+    console.error(`[PANEL] chat: web API ${path} answered ${r.status}: ${error}`);
+    return { kind: "failed", status: r.status, error };
+  }
   const rows = r.json.rows as ChatRow[];
   try {
     appendAudit(store, { actor: ctx.staff.email, role: ctx.staff.role, action: "chat.view", target, params: { ...params, rows: rows.length }, reason: null, result: "ok", detail: null });
@@ -53,7 +61,7 @@ function table(rows: ChatRow[], withPlayer: boolean): SafeHtml {
 }
 
 const problem = (f: Exclude<Fetched, { kind: "ok" }>): SafeHtml =>
-  f.kind === "refused" ? html`<p class="error">${f.error}</p>` : f.kind === "audit" ? html`<p class="error">The audit log could not be written, so this chat was not shown. Try again.</p>` : DOWN;
+  f.kind === "refused" ? html`<p class="error">${f.error}</p>` : f.kind === "failed" ? html`<p class="error">The web API answered, but the chat request failed (HTTP ${f.status}: ${f.error}).</p>` : f.kind === "audit" ? html`<p class="error">The audit log could not be written, so this chat was not shown. Try again.</p>` : DOWN;
 
 /** The Chat tab's content, or null when the view was refused because the audit row couldn't be written (the caller answers 500). */
 export async function chatTab(clients: Clients, store: Store, ctx: RouteCtx, swid: string): Promise<SafeHtml | null> {

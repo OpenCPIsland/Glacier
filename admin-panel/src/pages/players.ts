@@ -14,6 +14,7 @@ import { page } from "./layout.ts";
 import { SWID, playerPath, DOWN, redirect, noPlayer } from "./shared.ts";
 import type { Forms } from "./action-forms.ts";
 import { chatTab } from "./chat.ts";
+import { editPlayerTab, playerDirectorySection } from "./playerAdmin.ts";
 import { ACTION_OF, type Actions, type Kind } from "../actions.ts";
 
 export { playerPath };
@@ -46,10 +47,16 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
     const rows = on === null ? html`<p class="warn">The game server isn't answering, so the online list is unavailable. Search still works.</p>`
       : on.length === 0 ? html`<p class="muted">Nobody is online.</p>`
       : html`<table><thead><tr><th>Player</th><th>World</th><th>Room</th><th>Role</th><th>Since</th></tr></thead><tbody>${on.map((p) => html`<tr><td><a href="${playerPath(String(p.swid))}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</td><td>${playerText(p.world)}</td><td>${playerText(p.room)}</td><td>${playerText(p.role)}</td><td>${when(p.connectedAt)}</td></tr>`)}</tbody></table>`;
-    return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}<h2>Online now</h2>${rows}` });
+    return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}<h2>Online now</h2>${rows}${playerDirectorySection(ctx.url)}` });
   }
 
-  const TABS = [["history", "History", "players.view"], ["reports", "Reports", "reports.view"], ["notes", "Notes", "notes.view"], ["chat", "Chat", "chat.view"]] as const;
+const TABS = [
+    ["edit", "Edit", "players.view"],
+    ["chat", "Chat", "chat.view"],
+    ["reports", "Reports", "reports.view"],
+    ["notes", "Notes", "notes.view"],
+    ["history", "History", "players.view"],
+  ] as const;
 
   async function show(ctx: RouteCtx): Promise<Response | SafeHtml> {
     const swid = decodeURIComponent(ctx.url.pathname.slice("/players/".length));
@@ -62,7 +69,7 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
     const live = (await online(ctx))?.find((x) => x.swid === swid) ?? null;
     const tabs = TABS.filter(([, , a]) => ok(ctx, a));
     const want = ctx.url.searchParams.get("tab");
-    const tab = tabs.find(([k]) => k === want)?.[0] ?? "history";
+    const tab = tabs.find(([k]) => k === want)?.[0] ?? "edit";
 
     const base = playerPath(swid);
     const self = ctx.staff.linkedSwid !== null && ctx.staff.linkedSwid.toLowerCase() === swid.toLowerCase();
@@ -87,6 +94,8 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       // No audit row, no chat: the view is refused.
       if (chat === null) return htmlResponse(page({ title: "Player", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">The audit log could not be written, so this chat was not shown. Try again.</p><p><a href="${base}">Back to the player</a></p>` }), 500);
       content = chat;
+    } else if (tab === "edit") {
+      content = editPlayerTab(ctx, swid);
     } else content = notesTab(ctx, swid);
 
     const body = html`<div class="phead"><div><div class="mono muted">${swid}</div><div>${badges}</div></div></div>${actionBar}${dialogs}${nav}${content}`;
@@ -101,6 +110,9 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       ...(j.sanctions ?? []).map((x: any) => ({ at: x.created_at, what: `Disney sanction ${x.type} level ${x.level}`, by: x.moderator, reason: x.reason })),
       ...(j.bans ?? []).map((x: any) => ({ at: x.created_at, what: `Ban (${x.kind})${x.until ? ` until ${x.until}` : " permanent"}${x.lifted_at ? `, lifted by ${x.lifted_by ?? "?"}` : ""}`, by: x.set_by, reason: x.reason })),
       ...(j.mutes ?? []).map((x: any) => ({ at: x.created_at, what: `Mute until ${x.until}${x.lifted_at ? `, lifted by ${x.lifted_by ?? "?"}` : ""}`, by: x.set_by, reason: x.reason })),
+      ...(j.reportsAgainst ?? []).map((r: any) => ({ at: r.created_at, what: `Reported (${r.status ?? "open"})${r.resolved_at ? `, resolved by ${r.resolved_by ?? "?"}` : ""}`, by: r.reporter_swid ?? null, reason: r.reason ?? r.comment ?? null })),
+      ...(j.reportsBy ?? []).map((r: any) => ({ at: r.created_at, what: `Filed report against ${r.reported_swid ?? "?"} (${r.status ?? "open"})`, by: null, reason: r.reason ?? r.comment ?? null })),
+      ...listNotes(store, swid, false).map((n) => ({ at: new Date(n.at).toISOString(), what: "Note", by: n.author, reason: n.body })),
     ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
     if (!items.length) return html`<p class="muted">Nothing on record.</p>`;
     return html`<table><thead><tr><th>When</th><th>What</th><th>By</th><th>Reason</th></tr></thead><tbody>${items.map((i) => html`<tr><td>${when(i.at)}</td><td>${playerText(i.what)}</td><td>${playerText(i.by ?? "")}</td><td>${playerText(i.reason ?? "")}</td></tr>`)}</tbody></table>`;

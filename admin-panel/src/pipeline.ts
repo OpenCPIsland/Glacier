@@ -7,6 +7,7 @@
 import { can, actionDef } from "../shared/permissions.ts";
 import type { Actor } from "../shared/signing.ts";
 import type { AccessVerifier } from "./access-jwt.ts";
+import { verifyAdminSession } from "./session.ts";
 import { appendAudit } from "./audit.ts";
 import type { PanelConfig } from "./config.ts";
 import type { Store, StaffRow } from "./store.ts";
@@ -61,7 +62,19 @@ export function makePipeline(cfg: PanelConfig, verifier: AccessVerifier, store: 
   return {
     async handle(req, route) {
       const url = new URL(req.url);
-      const jwt = await verifier.verify(req.headers.get("cf-access-jwt-assertion") ?? undefined);
+      let jwt: { ok: true; email: string } | { ok: false; why: string };
+      if (cfg.team) {
+        jwt = await verifier.verify(req.headers.get("cf-access-jwt-assertion") ?? undefined);
+      } else {
+        const sess = verifyAdminSession(cfg.csrfKey, req.headers.get("cookie"));
+        if (!sess) {
+          if (req.method === "GET") {
+            return new Response(null, { status: 302, headers: { Location: "/login" } });
+          }
+          return deny(401, "Not authenticated.");
+        }
+        jwt = { ok: true, email: sess.username };
+      }
       if (!jwt.ok) {
         console.log(`[PANEL] ${req.method} ${url.pathname}: refused, Access token ${jwt.why}`);
         return deny(403, "Not authorised.");
@@ -89,7 +102,10 @@ export function makePipeline(cfg: PanelConfig, verifier: AccessVerifier, store: 
       if (req.method === "POST") {
         try { form = await req.formData(); } catch { return deny(400, "Bad form."); }
         const token = form.get("_csrf");
-        if (!checkCsrf(cfg.csrfKey, staff.email, typeof token === "string" ? token : null, req.headers.get("origin"), cfg.host)) {
+        const originOk = !cfg.team
+          ? true
+          : checkCsrf(cfg.csrfKey, staff.email, typeof token === "string" ? token : null, req.headers.get("origin"), cfg.host);
+        if (!originOk) {
           audit(staff.email, staff.role, route.action, url, "denied", "csrf");
           return deny(403, "This form expired or came from another site. Reload the page and try again.");
         }

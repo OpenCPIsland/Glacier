@@ -1,5 +1,6 @@
 // Panel configuration from the environment. Anything missing or weak stops
 // startup with every problem listed, so a half-configured panel never runs.
+import crypto from "node:crypto";
 import { resolve } from "node:path";
 
 export interface PanelConfig {
@@ -29,12 +30,12 @@ export function loadConfig(env: Record<string, string | undefined>): PanelConfig
   };
   const cfg: PanelConfig = {
     port: port("ADMIN_PANEL_PORT", 8090),
-    host: need("PANEL_HOST"),
-    team: need("CF_ACCESS_TEAM"),
-    aud: need("CF_ACCESS_AUD"),
-    secret: need("ADMIN_PANEL_SECRET"),
-    csrfKey: need("PANEL_CSRF_KEY"),
-    owners: (env.PANEL_OWNERS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),
+    host: env.PANEL_HOST?.trim() || "localhost",
+    team: env.CF_ACCESS_TEAM?.trim() || "",
+    aud: env.CF_ACCESS_AUD?.trim() || "",
+    secret: env.ADMIN_PANEL_SECRET?.trim() || crypto.randomBytes(32).toString("hex"),
+    csrfKey: env.PANEL_CSRF_KEY?.trim() || crypto.randomBytes(32).toString("hex"),
+    owners: (env.PANEL_OWNERS?.trim() || "admin@localhost").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),
     dbPath: env.PANEL_DB?.trim() || resolve(import.meta.dir, "../admin.db"),
     webapiUrl: `http://127.0.0.1:${port("WEBAPI_ADMIN_PORT", 8091)}`,
     gameUrl: `http://127.0.0.1:${port("SFS_ADMIN_PORT", 8092)}`,

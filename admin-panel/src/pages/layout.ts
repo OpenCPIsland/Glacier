@@ -7,13 +7,14 @@ import type { StaffRow } from "../store.ts";
 let knownOpenReports: number | null = null;
 export const setOpenReports = (n: number | null) => { knownOpenReports = typeof n === "number" ? n : null; };
 
-export type NavKey = "home" | "players" | "reports" | "more";
+export type NavKey = "home" | "players" | "reports" | "sessions" | "more";
 
 // The four phone tabs (also the top of the desktop sidebar).
 const TABS: { key: NavKey; href: string; label: string; action: string; icon: string }[] = [
   { key: "home", href: "/", label: "Home", action: "dashboard.view", icon: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" },
   { key: "players", href: "/players", label: "Players", action: "players.view", icon: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21a8 8 0 0 1 16 0z" },
   { key: "reports", href: "/reports", label: "Reports", action: "reports.view", icon: "M5 3v18M5 4h13l-2 4 2 4H5" },
+  { key: "sessions", href: "/sessions", label: "Sessions", action: "players.view", icon: "M3 12h4l3-8 4 16 3-8h4" },
   { key: "more", href: "/more", label: "More", action: "dashboard.view", icon: "M5 12h.01M12 12h.01M19 12h.01" },
 ];
 // Further pages: listed in the sidebar and on the More page.
@@ -41,7 +42,7 @@ export function page(opts: { title: string; staff: StaffRow; csrf: string; body:
   return html`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${title} · Iceberg admin</title><link rel="stylesheet" href="/static/panel.css"></head>
+<title>${title} · Iceberg admin</title><link rel="stylesheet" href="/static/panel.css"><link rel="stylesheet" href="/static/cards.css"></head>
 <body>
 <div class="shell">
 <nav class="side" aria-label="Main"><div class="brand">Iceberg <small>admin</small></div>${side}<div class="rule"></div>${sideMore}<div class="who">${staff.email}<br>${staff.role}</div></nav>

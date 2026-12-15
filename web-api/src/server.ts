@@ -106,13 +106,20 @@ app.use(express.json({
 }));
 app.use(express.text({ type: 'text/plain' })); // For quest status updates which send just a number
 // Unity's web request defaults to application/x-www-form-urlencoded, and
-// some client builds send their JSON bodies under it. Read those as JSON;
-// anything that isn't JSON stays unparsed (no route takes form data).
+// some client builds (especially iOS CFNetwork) send JSON bodies under it,
+// under application/octet-stream, or with no Content-Type at all. Read
+// those as JSON; anything that isn't JSON stays unparsed (no route takes
+// form data).
+const isFallbackJsonBody = (req: express.Request) => {
+    if (req.headers['x-encryption-key-id']) return false;
+    const ct = (req.headers['content-type'] || '').toLowerCase();
+    return ct === '' || ct.includes('application/x-www-form-urlencoded') || ct.includes('application/octet-stream');
+};
 app.use(express.text({
-    type: (req) => !req.headers['x-encryption-key-id'] && (req.headers['content-type'] || '').includes('application/x-www-form-urlencoded'),
+    type: isFallbackJsonBody,
 }));
 app.use((req, res, next) => {
-    if (typeof req.body === 'string' && (req.headers['content-type'] || '').includes('application/x-www-form-urlencoded')) {
+    if (typeof req.body === 'string' && isFallbackJsonBody(req)) {
         const text = req.body.trim();
         // Kept for the few calls whose body is a bare value rather than form
         // data or JSON (GetActiveIglooLayoutOperation sends just the igloo's
