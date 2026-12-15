@@ -22,6 +22,16 @@ export interface LiveEvent {
 interface Viewer { staff: StaffRow; actor: Actor; since: number; ctl: ReadableStreamDefaultController<Uint8Array>; }
 
 const MAX_VIEW_MS = 10 * 60_000; // the browser reconnects, which re-checks Access and the staff list
+const CHECK_TIMEOUT_MS = 4000;
+
+/** A check that hangs or throws counts as no reply, so viewers never keep a stale "up". */
+async function check<T>(call: Promise<T>): Promise<T | { ok: false; detail: string }> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<{ ok: false; detail: string }>((done) => { timeout = setTimeout(() => done({ ok: false, detail: "timed out" }), CHECK_TIMEOUT_MS); });
+  try { return await Promise.race([call, late]); }
+  catch (err) { return { ok: false, detail: (err as Error).message }; }
+  finally { clearTimeout(timeout); }
+}
 
 export function makeLive(clients: Clients, store: Store, opts: { intervalMs?: number; maxViewMs?: number } = {}) {
   const interval = opts.intervalMs ?? 5000;
@@ -72,8 +82,8 @@ export function makeLive(clients: Clients, store: Store, opts: { intervalMs?: nu
       if (viewers.size === 0) return;
       const lead = [...viewers].sort((a, b) => a.since - b.since)[0]!;
       const [online, stats] = await Promise.all([
-        clients.callGameServer(lead.actor, "players.view", "GET", "/online"),
-        clients.callWebApi(lead.actor, "dashboard.view", "GET", "/stats"),
+        check(clients.callGameServer(lead.actor, "players.view", "GET", "/online")),
+        check(clients.callWebApi(lead.actor, "dashboard.view", "GET", "/stats")),
       ]);
       const gameUp = online.ok && online.status === 200 && Array.isArray(online.json?.players);
       const webUp = stats.ok && stats.status === 200;
@@ -88,6 +98,10 @@ export function makeLive(clients: Clients, store: Store, opts: { intervalMs?: nu
         webapi: webUp ? "up" : "down",
         game: gameUp ? "up" : "down",
       };
+      // Log changes only, with the reason, so the journal says why something is "down".
+      const why = (r: any) => (r.ok ? `HTTP ${r.status}` : r.detail);
+      if (ev.webapi !== latest?.webapi) console.log(`[PANEL] live: web API ${ev.webapi} (${why(stats)})`);
+      if (ev.game !== latest?.game) console.log(`[PANEL] live: game server ${ev.game} (${why(online)})`);
       latest = ev;
       if (ev.openReports !== null) setOpenReports(ev.openReports);
       for (const v of [...viewers]) send(v, ev);

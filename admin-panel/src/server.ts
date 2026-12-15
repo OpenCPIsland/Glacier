@@ -27,7 +27,7 @@ import { reportRoutes as apiReportRoutes } from "../../web-api/src/admin/routes-
 import { chatRoutes as apiChatRoutes } from "../../web-api/src/admin/routes-chat.ts";
 import { cdnRoutes as apiCdnRoutes } from "../../web-api/src/admin/routes-cdn.ts";
 import type { WebApiDeps, RouteTable } from "../../web-api/src/admin/routes.ts";
-import { internalSecret } from "../../web-api/src/utils/internalSecret.ts";
+import { probeGameServer } from "./gameProbe.ts";
 import { makePipeline, withHeaders, type RouteDef } from "./pipeline.ts";
 import { page, errorPage } from "./pages/layout.ts";
 import { homeBody } from "./pages/home.ts";
@@ -103,26 +103,10 @@ const clients: Clients = {
     const reply = def.run(parsedBody, buildDeps(), actor);
     return { ok: true, status: reply.status, json: reply.json };
   },
-  async callGameServer(_actor: any, _action: string, method: "GET" | "POST", reqPath: string, body?: any): Promise<CallResult> {
+  async callGameServer(actor: any, _action: string, method: "GET" | "POST", reqPath: string, body?: any): Promise<CallResult> {
     const [pathname] = reqPath.split("?");
     if (pathname === "/health" || pathname === "/online") {
-      try {
-        const notifyPort = Number(process.env.SFS_NOTIFY_PORT) || 9339;
-        const res = await fetch(`http://127.0.0.1:${notifyPort}/online`, {
-          method: "GET",
-          headers: { "X-Internal-Secret": internalSecret() },
-          signal: AbortSignal.timeout(2000),
-        });
-        const json: any = await res.json().catch(() => ({ players: [] }));
-        if (pathname === "/health") {
-          return { ok: true, status: 200, json: { ok: true, online: Array.isArray(json?.players) ? json.players.length : 0 } };
-        }
-        return { ok: true, status: res.status, json };
-      } catch {
-        return pathname === "/health"
-          ? { ok: true, status: 200, json: { ok: true, online: 0 } }
-          : { ok: true, status: 200, json: { players: [] } };
-      }
+      return probeGameServer(pathname, actor, cfg.secret);
     }
     if (pathname === "/kick" && body?.swid) {
       const ok = await notifyAdminKick(body.swid, body.username || "");
