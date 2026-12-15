@@ -20,6 +20,20 @@ import * as db from "../../../web-api/src/database.ts";
 
 export { playerPath };
 
+const normalizeSwid = (raw: unknown): string => {
+  const s = String(raw ?? "").trim();
+  return s && !s.startsWith("{") ? `{${s}}` : s;
+};
+
+const splitWorldRoom = (world: unknown, room: unknown): { world: string; room: string } => {
+  const rawRoom = String(room ?? "");
+  if (rawRoom.includes(":")) {
+    const [prefix, ...rest] = rawRoom.split(":");
+    return { world: prefix || String(world ?? ""), room: rest.join(":") };
+  }
+  return { world: String(world ?? ""), room: rawRoom };
+};
+
 export function playerRoutes(clients: Clients, store: Store, forms: Forms, actions: Actions): { exact: Record<string, RouteDef>; match(method: string, pathname: string): RouteDef | null } {
   const ok = (ctx: RouteCtx, a: string) => can(ctx.staff.role, ctx.staff.extras, a);
   const web = (ctx: RouteCtx, method: "GET" | "POST", path: string, body?: unknown) => clients.callWebApi(ctx.actor, "players.view", method, path, body);
@@ -48,13 +62,12 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
     const rows = on === null ? html`<p class="warn">The game server isn't answering, so the online list is unavailable. Search still works.</p>`
       : on.length === 0 ? html`<p class="muted">Nobody is online.</p>`
       : html`<table><thead><tr><th>Player</th><th>World</th><th>Room</th><th>Role</th><th>Since</th></tr></thead><tbody>${on.map((p) => {
-          const swid = String(p.swid);
-          let avatar: SafeHtml = html``;
-          try {
-            const row = db.getPlayerBySwid(swid);
-            if (row) avatar = penguin(row);
-          } catch {}
-          return html`<tr><td><div class="pcell">${avatar}<a href="${playerPath(swid)}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</div></td><td>${playerText(p.world)}</td><td>${playerText(p.room)}</td><td>${playerText(p.role)}</td><td>${when(p.connectedAt)}</td></tr>`;
+          const swid = normalizeSwid(p.swid);
+          let row: any = null;
+          try { row = db.getPlayerBySwid(swid); } catch {}
+          const avatar = penguin({ ...p, ...(row ?? {}), swid, username: row?.username ?? p.accountName ?? p.username });
+          const loc = splitWorldRoom(row?.world ?? p.world, p.room);
+          return html`<tr><td><div class="pcell">${avatar}<a href="${playerPath(swid)}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</div></td><td>${playerText(loc.world)}</td><td>${playerText(loc.room)}</td><td>${playerText(p.role)}</td><td>${when(p.connectedAt)}</td></tr>`;
         })}</tbody></table>`;
 
     return view(ctx, "Players", html`${form}<h2>Online now</h2>${rows}${playerDirectorySection(ctx.url)}`, { active: "players" });
@@ -76,7 +89,7 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
     if (prof.status === 404) return noPlayer(ctx);
     if (prof.status !== 200) return view(ctx, "Player", DOWN, { active: "players" });
     const p = prof.json;
-    const live = (await online(ctx))?.find((x) => x.swid === swid) ?? null;
+    const live = (await online(ctx))?.find((x) => normalizeSwid(x.swid).toLowerCase() === swid.toLowerCase()) ?? null;
     const tabs = TABS.filter(([, , a]) => ok(ctx, a));
     const want = ctx.url.searchParams.get("tab");
     const tab = tabs.find(([k]) => k === want)?.[0] ?? "edit";
@@ -93,7 +106,8 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       ? html`<div class="actions">${allowed.map(([k, label]) => html`<a class="btn${k === "ban" ? " danger" : ""}" href="${base}/${k}" data-dialog="dlg-${k}">${label}</a>`)}</div>`
       : html`<p class="muted">${self ? "This is your own linked account." : "You can't act on a player of this rank."}</p>`;
 
-    const badges = html`<span class="pill">${p.role}</span>${live ? html` <span class="pill ok">Online · ${playerText(live.room)}</span>` : html` <span class="pill">Offline</span>`}${p.ban ? html` <span class="pill bad">Banned</span>` : ""}${p.mute ? html` <span class="pill warn">Muted until ${when(p.mute.until)}</span>` : ""}`;
+    const liveLoc = live ? splitWorldRoom(live.world, live.room) : null;
+    const badges = html`<span class="pill">${p.role}</span>${liveLoc ? html` <span class="pill ok">Online · ${playerText(liveLoc.world ? `${liveLoc.world} (${liveLoc.room})` : liveLoc.room)}</span>` : html` <span class="pill">Offline</span>`}${p.ban ? html` <span class="pill bad">Banned</span>` : ""}${p.mute ? html` <span class="pill warn">Muted until ${when(p.mute.until)}</span>` : ""}`;
     const nav = html`<nav class="tabs" aria-label="Player sections">${tabs.map(([k, label]) => html`<a href="${base}?tab=${k}"${k === tab ? html` class="on" aria-current="page"` : ""}>${label}</a>`)}</nav>`;
 
     let content: SafeHtml = html``;
@@ -108,11 +122,7 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       content = editPlayerTab(ctx, swid);
     } else content = notesTab(ctx, swid);
 
-    let avatar: SafeHtml = html``;
-    try {
-      const row = db.getPlayerBySwid(swid);
-      if (row) avatar = penguin(row, 72);
-    } catch {}
+    const avatar = penguin({ swid, ...p }, 72);
 
     const displayTitle = visible(p.displayName || p.username);
     const body = html`<div class="phead">${avatar}<div><h1>${displayTitle}</h1><div class="mono muted">${swid}</div><div>${badges}</div></div></div>${actionBar}${dialogs}${nav}${content}`;
