@@ -31,12 +31,13 @@ code, time, .mono { font-family: var(--mono); font-size: .88em; }
 .brand { font-weight: 600; font-size: 1.1rem; padding: .2rem .6rem 1rem; }
 .brand small { color: var(--accent); font-weight: 500; }
 .side a, .tabbar a { display: flex; align-items: center; gap: .65rem; padding: .5rem .65rem; border-radius: 8px; color: var(--text); text-decoration: none; font-weight: 500; }
-.side a:hover { background: var(--surface-2); }
+.side a:hover { background: var(--surface-2); color: var(--accent); }
+.side svg, .menu svg { flex-shrink: 0; }
 .side a.on, .tabbar a.on { background: var(--accent-soft); color: var(--accent); }
 .side .rule { height: 1px; background: var(--line); margin: .7rem .4rem; }
 .side .who { margin-top: auto; padding: .6rem; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
 .badge { margin-left: auto; min-width: 1.4rem; padding: 0 .4rem; text-align: center; font: 600 .75rem/1.4rem var(--sans); color: var(--accent-ink); background: var(--accent); border-radius: 999px; }
-main { flex: 1; min-width: 0; padding: 1.4rem 1.6rem 2rem; max-width: 72rem; }
+main { flex: 1; min-width: 0; padding: 1.4rem 1.6rem 2rem; max-width: 92rem; }
 .tabbar { display: none; }
 
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; }
@@ -52,7 +53,8 @@ main { flex: 1; min-width: 0; padding: 1.4rem 1.6rem 2rem; max-width: 72rem; }
 .world li { display: flex; justify-content: space-between; padding: .15rem 0; color: var(--muted); }
 .menu { list-style: none; padding: 0; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .menu li + li { border-top: 1px solid var(--line); }
-.menu a { display: block; padding: .8rem 1rem; text-decoration: none; }
+.menu a { display: flex; align-items: center; gap: .65rem; padding: .8rem 1rem; text-decoration: none; }
+.menu a:hover { background: var(--surface-2); }
 
 table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -129,3 +131,34 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 a.chip { text-decoration: none; }
 .inline { display: flex; flex-wrap: wrap; gap: .4rem; }
 .inline input { flex: 1; min-width: 10rem; }
+
+/* Phones */
+input, select, textarea { max-width: 100%; }
+@media (max-width: 700px) {
+  input, select, textarea, button { font-size: 16px; } /* smaller text makes iPhones zoom in on focus */
+  h1, .mono { overflow-wrap: anywhere; }
+  main code { overflow-wrap: anywhere; }
+  .search { flex-wrap: wrap; align-items: center; }
+  .search input[type="search"] { flex: 1 1 100%; min-width: 0; }
+  .search select { flex: 1 1 8rem; min-width: 0; }
+  .search button { flex: 1; }
+  .stack { align-items: stretch; }
+  .stack label { display: flex; flex-direction: column; gap: .25rem; }
+  .inline > * { flex: 1 1 8rem; min-width: 0; }
+  main > form:not([class]) > :is(input:not([type="hidden"]), select) { width: 100%; margin-bottom: .5rem; }
+  textarea { width: 100%; }
+
+  table.stacked, .stacked tbody, .stacked tr, .stacked td { display: block; }
+  table.stacked { background: none; border: 0; overflow: visible; }
+  .stacked thead { display: none; }
+  .stacked.sortable thead { display: block; margin-bottom: .6rem; }
+  .stacked.sortable thead tr { display: flex; flex-wrap: wrap; gap: .4rem; background: none; border: 0; padding: 0; }
+  .stacked.sortable th { border: 1px solid var(--line); border-radius: 999px; padding: .3rem .7rem; }
+  .stacked.sortable th:not(:has(a)) { display: none; }
+  .stacked tr { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; margin-bottom: .6rem; }
+  .stacked td { position: relative; border: 0; padding: .2rem 0 .2rem 7.5rem; min-height: 1.9rem; overflow-wrap: anywhere; }
+  .stacked td::before { content: attr(data-label); position: absolute; left: 0; width: 7rem; color: var(--muted); font-size: .82rem; }
+  .stacked td[data-label=""], .stacked td:has(form, input, select) { padding-left: 0; }
+  .stacked td:has(form, input, select)::before { position: static; display: block; }
+  .stacked td:empty { display: none; }
+}

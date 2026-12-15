@@ -10,6 +10,8 @@ let knownOpenReports: number | null = null;
 export const setOpenReports = (n: number | null) => { knownOpenReports = typeof n === "number" ? n : null; };
 
 export type { NavKey };
+// The pages outside the main four, for anything that still imports this name.
+export const MORE_LINKS = NAV.filter((n) => !n.key);
 
 export function page(opts: { title: string; staff: StaffRow; csrf: string; body: SafeHtml; active?: NavKey; openReports?: number | null; flash?: string | null }): SafeHtml {
   const { title, staff, csrf, body, active = "more", flash = null } = opts;
@@ -20,7 +22,7 @@ export function page(opts: { title: string; staff: StaffRow; csrf: string; body:
   const current = NAV.find((n) => n.key === active) ?? NAV.find((n) => n.label === title);
   const badge = (n: NavItem) => (n.key === "reports" && openReports ? html`<span class="badge" data-live="openReports">${openReports}</span>` : "");
   const link = (n: NavItem, on = n === current) => html`<a href="${n.href}"${on ? html` class="on" aria-current="page"` : ""}>${icon(n.icon)}<span>${n.label}</span>${badge(n)}</a>`;
-  const side = html`${main.map((n) => link(n))}<div class="rule"></div>${rest.map((n) => link(n))}`;
+  const side = html`${main.map((n) => link(n))}${rest.map((n) => link(n))}`;
   // Phones have no sidebar, so the other pages are reached through More.
   const more: NavItem = { href: "/more", label: "More", action: "dashboard.view", icon: "M5 12h.01M12 12h.01M19 12h.01" };
   const bar = html`${main.map((n) => link(n))}${rest.length ? link(more, title === "More" || (!!current && !current.key)) : ""}`;
