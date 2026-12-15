@@ -48,6 +48,8 @@ import { staffRoutes } from "./pages/staff.ts";
 import { auditRoutes } from "./pages/audit.ts";
 import { cdnRoutes } from "./pages/cdn.ts";
 import { playerAdminRoutes } from "./pages/playerAdmin.ts";
+import type { Actor } from "../shared/signing.ts";
+
 
 let cfg;
 try {
@@ -93,9 +95,17 @@ function buildDeps(): WebApiDeps {
 }
 
 const clients: Clients = {
-  async callWebApi(actor: Actor, _action: string, method: "GET" | "POST", reqPath: string, body?: unknown): Promise<CallResult> {
-    const [pathname, qs] = reqPath.split("?");
-    const def = allWebApiRoutes[pathname!];
+async callWebApi(actor: Actor, action: string, method: "GET" | "POST", reqPath: string, body?: unknown): Promise<CallResult> {
+  const [pathname, qs] = reqPath.split("?");
+  if (pathname === "/health") {
+  try {
+    const r = await fetch("http://127.0.0.1:3000/", { signal: AbortSignal.timeout(3000) });
+    return { ok: true, status: r.status, json: null };
+  } catch (err) {
+    return { ok: false, unreachable: true, detail: (err as Error).message };
+  }
+}
+  const def = allWebApiRoutes[pathname!];
     if (!def || def.method !== method) {
       return { ok: true, status: 404, json: { error: `Unknown web-api admin route: ${method} ${pathname}` } };
     }
@@ -103,12 +113,12 @@ const clients: Clients = {
     const reply = def.run(parsedBody, buildDeps(), actor);
     return { ok: true, status: reply.status, json: reply.json };
   },
-  async callGameServer(actor: any, _action: string, method: "GET" | "POST", reqPath: string, body?: any): Promise<CallResult> {
-    const [pathname] = reqPath.split("?");
-    if (pathname === "/health" || pathname === "/online") {
-      return probeGameServer(pathname, actor, cfg.secret);
-    }
-    if (pathname === "/kick" && body?.swid) {
+async callGameServer(actor: any, _action: string, method: "GET" | "POST", reqPath: string, body?: any): Promise<CallResult> {
+  const [pathname] = reqPath.split("?");
+  if (pathname === "/health" || pathname === "/online") {
+    return probeGameServer(pathname, actor, cfg.secret);
+  }
+  if (pathname === "/kick" && body?.swid) {
       const ok = await notifyAdminKick(body.swid, body.username || "");
       return { ok: true, status: 200, json: { ok, kicked: ok ? 1 : 0 } };
     }

@@ -81,12 +81,13 @@ export function makeLive(clients: Clients, store: Store, opts: { intervalMs?: nu
       }
       if (viewers.size === 0) return;
       const lead = [...viewers].sort((a, b) => a.since - b.since)[0]!;
-      const [online, stats] = await Promise.all([
-        check(clients.callGameServer(lead.actor, "players.view", "GET", "/online")),
-        check(clients.callWebApi(lead.actor, "dashboard.view", "GET", "/stats")),
-      ]);
+const [online, stats, health] = await Promise.all([
+  check(clients.callGameServer(lead.actor, "players.view", "GET", "/online")),
+  check(clients.callWebApi(lead.actor, "dashboard.view", "GET", "/stats")),
+  check(clients.callWebApi(lead.actor, "dashboard.view", "GET", "/health")),
+]);
       const gameUp = online.ok && online.status === 200 && Array.isArray(online.json?.players);
-      const webUp = stats.ok && stats.status === 200;
+      const webUp = health.ok && health.status === 200;
       const num = (v: unknown) => (typeof v === "number" ? v : null);
       const players: any[] = gameUp ? (online as any).json.players : [];
       const ev: LiveEvent = {
@@ -100,7 +101,7 @@ export function makeLive(clients: Clients, store: Store, opts: { intervalMs?: nu
       };
       // Log changes only, with the reason, so the journal says why something is "down".
       const why = (r: any) => (r.ok ? `HTTP ${r.status}` : r.detail);
-      if (ev.webapi !== latest?.webapi) console.log(`[PANEL] live: web API ${ev.webapi} (${why(stats)})`);
+      if (ev.webapi !== latest?.webapi) console.log(`[PANEL] live: web API ${ev.webapi} (${why(health)})`);
       if (ev.game !== latest?.game) console.log(`[PANEL] live: game server ${ev.game} (${why(online)})`);
       latest = ev;
       if (ev.openReports !== null) setOpenReports(ev.openReports);
