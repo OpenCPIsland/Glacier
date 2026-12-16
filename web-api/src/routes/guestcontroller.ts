@@ -85,7 +85,7 @@ function generateEtags(swid, username) {
 function nameProblem(reason) {
     return {
         length: 'Names must be 3 to 20 characters',
-        chars: 'Names may use letters, digits, spaces, "_", "-" and "." only',
+        chars: 'Names may use letters, digits, "_", "-" and "." only',
         mixed: 'Names may use letters from only one alphabet',
         spacing: 'Names may not contain double spaces',
     }[reason];
