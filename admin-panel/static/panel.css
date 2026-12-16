@@ -211,3 +211,6 @@ form.inline { display: inline-block; margin: .2rem .6rem .2rem 0; }
 @media (max-width: 700px) { .gedit .gbar { bottom: calc(var(--bar) + .5rem); } }
 button.danger { background: var(--err-line); border-color: var(--err-line); color: var(--surface); }
 .banner { padding: .6rem .9rem; border-radius: 8px; border-left: 4px solid var(--ok); background: var(--surface-2); margin: .8rem 0; }
+/* Mobile fixes for /players, /players/:swid, and /sessions */
+@media (max-width: 700px) {.search {flex-wrap: wrap;}.search input[type="search"] {flex: 1 1 100%;min-width: 0;}.search select,.search button,.search .btn {flex: 1 1 auto;}.phead {flex-wrap: wrap;}.phead > div {min-width: 0;overflow-wrap: anywhere;}table {max-width: 100%;}th, td {white-space: nowrap;}}
+
