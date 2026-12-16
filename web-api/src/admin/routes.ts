@@ -4,8 +4,11 @@ import http from "node:http";
 import type { Database } from "bun:sqlite";
 import { startSignedListener, badRequest as bad, type Reply, type Route } from "../../../admin-panel/shared/listener.ts";
 import { cdnRoutes, type CdnStore } from "./routes-cdn.ts";
+import { dailiesRoutes, type DailiesStore } from "./routes-dailies.ts";
+import { partiesRoutes, type PartiesStore } from "./routes-parties.ts";
 import { lockedSetRole, unlockRole, type GameRole } from "./role-lock.ts";
 import type { Actor } from "../../../admin-panel/shared/signing.ts";
+import { authRoutes } from "./routes-auth.ts";
 import { playerRoutes } from "./routes-players.ts";
 import { moderationRoutes } from "./routes-moderation.ts";
 import { reportRoutes } from "./routes-reports.ts";
@@ -23,11 +26,27 @@ export interface WebApiDeps {
   mod: typeof import("../services/moderation.ts");
   /** The server's own services/chatLog.ts (same module instance). */
   chat: typeof import("../services/chatLog.ts");
+  getActiveSessionBySwid(swid: string): unknown;
+  /** The server's own services/playerData.ts (same module instance): playtime for directory rows. */
+  playerData: typeof import("../services/playerData.ts");
+  /** The server's own services/lastLogin.ts (same module instance): the last-login column for directory rows. */
+  lastLogin: typeof import("../services/lastLogin.ts");
+  /** The server's own routes/dashboard.ts sessions lists (same module instance). */
+  dashboardSessions: Pick<typeof import("../routes/dashboard.ts"), "listCpiSessions" | "listMixSessions">;
+  /** The server's own routes/dashboard.ts player operations (same module instance). */
+  dashboardAdmin: Pick<typeof import("../routes/dashboard.ts"), "buildDashboardUserPayload" | "applyProfileEdits" | "changePlayerRole" | "deletePlayer" | "importIntoPlayer" | "removePlayerQuest">;
+  getPlayerPassword(swid: string): string | null;
+  /** The server's own utils/passwords.ts (same module instance). */
+  passwords: typeof import("../utils/passwords.ts");
+  /** The server's own services/avatarImages.ts (same module instance): penguin pictures for the directory. */
+  avatarImages: typeof import("../services/avatarImages.ts");
   cdn: CdnStore;
+  dailies: DailiesStore;
+  parties: PartiesStore;
 }
 
-export type Handler = (body: any, deps: WebApiDeps, actor: Actor) => Reply;
-export type RouteTable = Record<string, { method: "GET" | "POST"; action: string; run: Handler }>;
+export type Handler = (body: any, deps: WebApiDeps, actor: Actor) => Reply | Promise<Reply>;
+export type RouteTable = Record<string, { method: "GET" | "POST"; action: string; maxBody?: number; run: Handler }>;
 
 
 const roleRoutes: RouteTable = {
@@ -79,8 +98,8 @@ const roleRoutes: RouteTable = {
 
 export function startAdminListener(secret: string, port: number, deps: WebApiDeps): http.Server {
   const bound: Record<string, Route> = {};
-  const routes: RouteTable = { ...roleRoutes, ...playerRoutes, ...moderationRoutes, ...reportRoutes, ...chatRoutes };
-  for (const [path, r] of Object.entries(routes)) bound[path] = { method: r.method, action: r.action, run: (body, actor) => r.run(body, deps, actor) };
-  Object.assign(bound, cdnRoutes(deps.cdn));
+  const routes: RouteTable = { ...roleRoutes, ...authRoutes, ...playerRoutes, ...moderationRoutes, ...reportRoutes, ...chatRoutes };
+  for (const [path, r] of Object.entries(routes)) bound[path] = { method: r.method, action: r.action, ...(r.maxBody ? { maxBody: r.maxBody } : {}), run: (body, actor) => r.run(body, deps, actor) };
+  Object.assign(bound, cdnRoutes(deps.cdn), dailiesRoutes(deps.dailies), partiesRoutes(deps.parties));
   return startSignedListener("web-api", secret, port, bound);
 }

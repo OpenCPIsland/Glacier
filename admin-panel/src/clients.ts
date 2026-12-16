@@ -12,11 +12,9 @@ export interface Clients {
 
 function client(base: string, secret: string): Call {
   return async (actor, action, method, path, body) => {
-    const url = base + path;
-    console.log(`[PANEL] ${method} ${url}`);
     const raw = body === undefined ? "" : JSON.stringify(body);
     try {
-      const res = await fetch(url, {
+      const res = await fetch(base + path, {
         method,
         headers: { "Content-Type": "application/json", ...signHeaders(secret, method, path, raw, actor, action) },
         body: method === "POST" ? raw : undefined,

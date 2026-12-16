@@ -34,8 +34,8 @@ export class AccessVerifier {
   private inflight: Promise<void> | null = null;
 
   constructor(private readonly cfg: AccessConfig) {
-    if (cfg.team && !/^[a-z0-9-]+$/i.test(cfg.team)) throw new Error("CF_ACCESS_TEAM must be the bare team name");
-    if (cfg.team && !cfg.aud) throw new Error("CF_ACCESS_AUD is empty");
+    if (!/^[a-z0-9-]+$/i.test(cfg.team)) throw new Error("CF_ACCESS_TEAM must be the bare team name");
+    if (!cfg.aud) throw new Error("CF_ACCESS_AUD is empty");
     this.iss = `https://${cfg.team}.cloudflareaccess.com`;
     this.fetchKeys = cfg.fetchKeys ?? (async () => {
       const res = await fetch(`${this.iss}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(5000) });

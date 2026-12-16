@@ -1,5 +1,6 @@
-// Players: the online list, search, the player page (history, reports,
-// notes) and note changes. Actions (kick, mute, ban...) are in actions.ts.
+// Players: the online list, the player directory below it (playerDirectory.ts),
+// search, the player page (history, reports, notes) and note changes.
+// Actions (kick, mute, ban...) are in actions.ts.
 import { can } from "../../shared/permissions.ts";
 import { outranks } from "../../shared/rank.ts";
 import { appendAudit } from "../audit.ts";
@@ -10,33 +11,20 @@ import { htmlResponse, type RouteCtx, type RouteDef } from "../pipeline.ts";
 import type { Store } from "../store.ts";
 import { html, playerText, visible, type SafeHtml } from "../web.ts";
 import { when } from "./fmt.ts";
-import { view } from "./layout.ts";
+import { page } from "./layout.ts";
 import { SWID, playerPath, DOWN, redirect, noPlayer } from "./shared.ts";
 import type { Forms } from "./action-forms.ts";
 import { chatTab } from "./chat.ts";
+import { directorySection, penguin } from "./playerDirectory.ts";
+import { editPlayerTab, playerEditRoutes } from "./playerEdit.ts";
 import { ACTION_OF, type Actions, type Kind } from "../actions.ts";
-import { editPlayerTab, penguin, playerDirectorySection } from "./playerAdmin.ts";
-import * as db from "../../../web-api/src/database.ts";
 
 export { playerPath };
-
-const normalizeSwid = (raw: unknown): string => {
-  const s = String(raw ?? "").trim();
-  return s && !s.startsWith("{") ? `{${s}}` : s;
-};
-
-const splitWorldRoom = (world: unknown, room: unknown): { world: string; room: string } => {
-  const rawRoom = String(room ?? "");
-  if (rawRoom.includes(":")) {
-    const [prefix, ...rest] = rawRoom.split(":");
-    return { world: prefix || String(world ?? ""), room: rest.join(":") };
-  }
-  return { world: String(world ?? ""), room: rawRoom };
-};
 
 export function playerRoutes(clients: Clients, store: Store, forms: Forms, actions: Actions): { exact: Record<string, RouteDef>; match(method: string, pathname: string): RouteDef | null } {
   const ok = (ctx: RouteCtx, a: string) => can(ctx.staff.role, ctx.staff.extras, a);
   const web = (ctx: RouteCtx, method: "GET" | "POST", path: string, body?: unknown) => clients.callWebApi(ctx.actor, "players.view", method, path, body);
+  const edits = playerEditRoutes(clients, store);
 
   const online = async (ctx: RouteCtx) => {
     const r = await clients.callGameServer(ctx.actor, "players.view", "GET", "/online");
@@ -49,47 +37,33 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
     const q = (ctx.url.searchParams.get("q") ?? "").trim();
     const form = html`<form class="search" action="/players" method="get" role="search"><input type="search" name="q" value="${q}" placeholder="Find a player by name or id" maxlength="64" required aria-label="Player search"><button type="submit">Search</button></form>`;
     if (q) {
-      if (q.length > 64) return view(ctx, "Players", html`${form}<p class="error">Search with 1 to 64 characters.</p>`, { active: "players" });
+      if (q.length > 64) return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}<p class="error">Search with 1 to 64 characters.</p>` });
       const r = await web(ctx, "POST", "/player/search", { q });
-      if (!r.ok || r.status !== 200) return view(ctx, "Players", html`${form}${DOWN}`, { active: "players" });
+      if (!r.ok || r.status !== 200) return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}${DOWN}` });
       const found = (r.json?.players ?? []) as { swid: string; username: string; displayName: string | null; role: string }[];
       if (found.length === 1) return redirect(playerPath(found[0]!.swid));
       const body = found.length === 0 ? html`<p>No players match “${q}”.</p>`
         : html`<table><thead><tr><th>Player</th><th>Account</th><th>Role</th></tr></thead><tbody>${found.map((p) => html`<tr><td><a href="${playerPath(p.swid)}">${name(p)}</a></td><td>${playerText(p.username)}</td><td>${p.role}</td></tr>`)}</tbody></table>`;
-      return view(ctx, "Players", html`${form}${body}`, { active: "players" });
+      return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}${body}` });
     }
     const on = await online(ctx);
     const rows = on === null ? html`<p class="warn">The game server isn't answering, so the online list is unavailable. Search still works.</p>`
       : on.length === 0 ? html`<p class="muted">Nobody is online.</p>`
-      : html`<table><thead><tr><th>Player</th><th>World</th><th>Room</th><th>Role</th><th>Since</th></tr></thead><tbody>${on.map((p) => {
-          const swid = normalizeSwid(p.swid);
-          let row: any = null;
-          try { row = db.getPlayerBySwid(swid); } catch {}
-          const avatar = penguin({ ...p, ...(row ?? {}), swid, username: row?.username ?? p.accountName ?? p.username });
-          const loc = splitWorldRoom(row?.world ?? p.world, p.room);
-          return html`<tr><td><div class="pcell">${avatar}<a href="${playerPath(swid)}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</div></td><td>${playerText(loc.world)}</td><td>${playerText(loc.room)}</td><td>${playerText(p.role)}</td><td>${when(p.connectedAt)}</td></tr>`;
-        })}</tbody></table>`;
-
-    return view(ctx, "Players", html`${form}<h2>Online now</h2>${rows}${playerDirectorySection(ctx.url)}`, { active: "players" });
+      : html`<table><thead><tr><th>Player</th><th>World</th><th>Room</th><th>Role</th><th>Since</th></tr></thead><tbody>${on.map((p) => html`<tr><td><a href="${playerPath(String(p.swid))}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</td><td>${playerText(p.world)}</td><td>${playerText(p.room)}</td><td>${playerText(p.role)}</td><td>${when(p.connectedAt)}</td></tr>`)}</tbody></table>`;
+    return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}<h2>Online now</h2>${rows}${await directorySection(clients, ctx)}` });
   }
 
-  const TABS = [
-    ["edit", "Edit", "players.view"],
-    ["chat", "Chat", "chat.view"],
-    ["reports", "Reports", "reports.view"],
-    ["notes", "Notes", "notes.view"],
-    ["history", "History", "players.view"],
-  ] as const;
+  const TABS = [["edit", "Edit", "players.view"], ["history", "History", "players.view"], ["reports", "Reports", "reports.view"], ["notes", "Notes", "notes.view"], ["chat", "Chat", "chat.view"]] as const;
 
   async function show(ctx: RouteCtx): Promise<Response | SafeHtml> {
     const swid = decodeURIComponent(ctx.url.pathname.slice("/players/".length));
     if (!SWID.test(swid)) return noPlayer(ctx);
     const prof = await web(ctx, "POST", "/player/profile", { swid });
-    if (!prof.ok) return view(ctx, "Player", DOWN, { active: "players" });
+    if (!prof.ok) return page({ title: "Player", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: DOWN });
     if (prof.status === 404) return noPlayer(ctx);
-    if (prof.status !== 200) return view(ctx, "Player", DOWN, { active: "players" });
+    if (prof.status !== 200) return page({ title: "Player", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: DOWN });
     const p = prof.json;
-    const live = (await online(ctx))?.find((x) => normalizeSwid(x.swid).toLowerCase() === swid.toLowerCase()) ?? null;
+    const live = (await online(ctx))?.find((x) => x.swid === swid) ?? null;
     const tabs = TABS.filter(([, , a]) => ok(ctx, a));
     const want = ctx.url.searchParams.get("tab");
     const tab = tabs.find(([k]) => k === want)?.[0] ?? "edit";
@@ -106,27 +80,23 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       ? html`<div class="actions">${allowed.map(([k, label]) => html`<a class="btn${k === "ban" ? " danger" : ""}" href="${base}/${k}" data-dialog="dlg-${k}">${label}</a>`)}</div>`
       : html`<p class="muted">${self ? "This is your own linked account." : "You can't act on a player of this rank."}</p>`;
 
-    const liveLoc = live ? splitWorldRoom(live.world, live.room) : null;
-    const badges = html`<span class="pill">${p.role}</span>${liveLoc ? html` <span class="pill ok">Online · ${playerText(liveLoc.world ? `${liveLoc.world} (${liveLoc.room})` : liveLoc.room)}</span>` : html` <span class="pill">Offline</span>`}${p.ban ? html` <span class="pill bad">Banned</span>` : ""}${p.mute ? html` <span class="pill warn">Muted until ${when(p.mute.until)}</span>` : ""}`;
+    const badges = html`<span class="pill">${p.role}</span>${live ? html` <span class="pill ok">Online · ${playerText(live.room)}</span>` : html` <span class="pill">Offline</span>`}${p.ban ? html` <span class="pill bad">Banned</span>` : ""}${p.mute ? html` <span class="pill warn">Muted until ${when(p.mute.until)}</span>` : ""}`;
     const nav = html`<nav class="tabs" aria-label="Player sections">${tabs.map(([k, label]) => html`<a href="${base}?tab=${k}"${k === tab ? html` class="on" aria-current="page"` : ""}>${label}</a>`)}</nav>`;
 
     let content: SafeHtml = html``;
-    if (tab === "history") content = await historyTab(ctx, swid);
+    if (tab === "edit") content = await editPlayerTab(clients, ctx, swid);
+    else if (tab === "history") content = await historyTab(ctx, swid);
     else if (tab === "reports") content = await reportsTab(ctx, swid);
     else if (tab === "chat") {
       const chat = await chatTab(clients, store, ctx, swid);
       // No audit row, no chat: the view is refused.
-      if (chat === null) return htmlResponse(view(ctx, "Player", html`<p class="error">The audit log could not be written, so this chat was not shown. Try again.</p><p><a href="${base}">Back to the player</a></p>`, { active: "players" }), 500);
+      if (chat === null) return htmlResponse(page({ title: "Player", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">The audit log could not be written, so this chat was not shown. Try again.</p><p><a href="${base}">Back to the player</a></p>` }), 500);
       content = chat;
-    } else if (tab === "edit") {
-      content = editPlayerTab(ctx, swid);
     } else content = notesTab(ctx, swid);
 
-    const avatar = penguin({ swid, ...p }, 72);
-
     const displayTitle = visible(p.displayName || p.username);
-    const body = html`<div class="phead">${avatar}<div><h1>${displayTitle}</h1><div class="mono muted">${swid}</div><div>${badges}</div></div></div>${actionBar}${dialogs}${nav}${content}`;
-    return view(ctx, displayTitle, body, { active: "players", flash: doneMessage(ctx.url.searchParams.get("done")), heading: false });
+    const body = html`<div class="phead">${penguin(p, 72)}<div><h1>${displayTitle}</h1><div class="mono muted">${swid}</div><div>${badges}</div></div></div>${actionBar}${dialogs}${nav}${content}`;
+    return page({ title: displayTitle, staff: ctx.staff, csrf: ctx.csrf, active: "players", flash: doneMessage(ctx.url.searchParams.get("done")), heading: false, body });
   }
 
   async function historyTab(ctx: RouteCtx, swid: string): Promise<SafeHtml> {
@@ -137,9 +107,6 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       ...(j.sanctions ?? []).map((x: any) => ({ at: x.created_at, what: `Disney sanction ${x.type} level ${x.level}`, by: x.moderator, reason: x.reason })),
       ...(j.bans ?? []).map((x: any) => ({ at: x.created_at, what: `Ban (${x.kind})${x.until ? ` until ${x.until}` : " permanent"}${x.lifted_at ? `, lifted by ${x.lifted_by ?? "?"}` : ""}`, by: x.set_by, reason: x.reason })),
       ...(j.mutes ?? []).map((x: any) => ({ at: x.created_at, what: `Mute until ${x.until}${x.lifted_at ? `, lifted by ${x.lifted_by ?? "?"}` : ""}`, by: x.set_by, reason: x.reason })),
-      ...(j.reportsAgainst ?? []).map((r: any) => ({ at: r.created_at, what: `Reported (${r.status ?? "open"})${r.resolved_at ? `, resolved by ${r.resolved_by ?? "?"}` : ""}`, by: r.reporter_swid ?? null, reason: r.reason ?? r.comment ?? null })),
-      ...(j.reportsBy ?? []).map((r: any) => ({ at: r.created_at, what: `Filed report against ${r.reported_swid ?? "?"} (${r.status ?? "open"})`, by: null, reason: r.reason ?? r.comment ?? null })),
-      ...listNotes(store, swid, false).map((n) => ({ at: new Date(n.at).toISOString(), what: "Note", by: n.author, reason: n.body })),
     ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
     if (!items.length) return html`<p class="muted">Nothing on record.</p>`;
     return html`<table><thead><tr><th>When</th><th>What</th><th>By</th><th>Reason</th></tr></thead><tbody>${items.map((i) => html`<tr><td>${when(i.at)}</td><td>${playerText(i.what)}</td><td>${playerText(i.by ?? "")}</td><td>${playerText(i.reason ?? "")}</td></tr>`)}</tbody></table>`;
@@ -175,7 +142,7 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       try { addNote(store, swid, ctx.staff.email, String(ctx.form?.get("body") ?? "")); }
       catch (err) {
         if (!(err instanceof RangeError)) throw err;
-        return htmlResponse(view(ctx, "Note", html`<p class="error">${err.message}</p><p><a href="${playerPath(swid)}?tab=notes">Back</a></p>`, { active: "players" }), 400);
+        return htmlResponse(page({ title: "Note", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">${err.message}</p><p><a href="${playerPath(swid)}?tab=notes">Back</a></p>` }), 400);
       }
       auditNote(ctx, swid, "add", "ok");
       return redirect(`${playerPath(swid)}?tab=notes&done=note-added`);
@@ -189,8 +156,8 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       const swid = decodeURIComponent(parts[2] ?? ""), id = Number(parts[4]);
       if (!SWID.test(swid) || !Number.isInteger(id)) return noPlayer(ctx);
       const res = deleteNote(store, swid, id, ctx.staff);
-      if (res === "none") return htmlResponse(view(ctx, "Note", html`<p>No such note.</p>`, { active: "players" }), 404);
-      if (res === "not yours") { auditNote(ctx, swid, `delete #${id}`, "denied", "not the author"); return htmlResponse(view(ctx, "Note", html`<p class="error">Only the author, or an admin, can delete a note.</p>`, { active: "players" }), 403); }
+      if (res === "none") return htmlResponse(page({ title: "Note", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p>No such note.</p>` }), 404);
+      if (res === "not yours") { auditNote(ctx, swid, `delete #${id}`, "denied", "not the author"); return htmlResponse(page({ title: "Note", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">Only the author, or an admin, can delete a note.</p>` }), 403); }
       auditNote(ctx, swid, `delete #${id}`, "ok");
       return redirect(`${playerPath(swid)}?tab=notes&done=note-deleted`);
     },
@@ -203,7 +170,7 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       if (!SWID.test(swid)) return noPlayer(ctx);
       if (method === "GET") return forms.page(ctx, swid, kind);
       const res = await actions.run(kind, ctx, swid);
-      if ("error" in res) return htmlResponse(view(ctx, "Not done", html`<p class="error">${res.error}</p><p><a href="${playerPath(swid)}">Back to the player</a></p>`, { active: "players" }), res.status);
+      if ("error" in res) return htmlResponse(page({ title: "Not done", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`<p class="error">${res.error}</p><p><a href="${playerPath(swid)}">Back to the player</a></p>` }), res.status);
       return redirect(`${playerPath(swid)}?done=${res.done}`);
     },
   });
@@ -220,6 +187,8 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       if (method === "GET" && parts.length === 3 && parts[2] !== "search") return showRoute;
       if (method === "POST" && parts.length === 4 && parts[3] === "notes") return addNoteRoute;
       if (method === "POST" && parts.length === 6 && parts[3] === "notes" && parts[5] === "delete") return deleteNoteRoute;
+      const editHit = edits.match(method, pathname);
+      if (editHit) return editHit;
       if (parts.length === 4 && parts[3] !== undefined && kindRoutes.has(`${method} ${parts[3]}`)) return kindRoutes.get(`${method} ${parts[3]}`)!;
       return null;
     },

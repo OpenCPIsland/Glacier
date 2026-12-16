@@ -43,8 +43,13 @@ sudoedit /etc/iceberg/admin-panel.env
 
 ```
 PANEL_HOST=admin.example.com
+ADMIN_PANEL_HOST=127.0.0.1
 CF_ACCESS_TEAM=<team name: the part before .cloudflareaccess.com>
 CF_ACCESS_AUD=<Application Audience (AUD) tag from step 5>
+```
+
+(`ADMIN_PANEL_HOST` is the bind address; the panel defaults to `0.0.0.0`.
+Behind the tunnel it should stay `127.0.0.1` as above.)
 ADMIN_PANEL_SECRET=<the shared secret>
 PANEL_CSRF_KEY=<the panel key>
 PANEL_OWNERS=<your Cloudflare Access login email>
@@ -149,6 +154,49 @@ the export folder to the box and run
 `CDN_RELEASES_DIR=/var/lib/iceberg/cdn-releases bun tools/cdn-import-release.ts <release folder> <release-id>`
 as `iceberg`.
 
+## CDN uploads from the release tools (upload tokens)
+
+The Unity release tools and `tools/cdn-upload.ts` upload base content and
+releases straight to the web API under `/cdn-upload/`, in chunks of at most
+50 MiB, authenticated by an upload token the owner creates on the CDN page
+(shown once; only its hash is kept; revocable). They skip the panel and
+Cloudflare, so there is no 100 MB limit. Sessions are staged in
+`$CDN_RELEASES_DIR/.uploads` (already writable, same disk as the releases)
+and expire after 24 h.
+
+nginx: in the :443 server block that proxies the web API, allow 50 MiB
+bodies and stream them instead of buffering them to disk first:
+
+```nginx
+location /cdn-upload/ {
+    client_max_body_size 51m;
+    proxy_request_buffering off;
+    proxy_pass http://127.0.0.1:<web API port>;   # same proxy settings as location /
+}
+```
+
+Then `sudo nginx -t && sudo systemctl reload nginx`. The IP allowlist
+snippet still applies to this location: anyone uploading from another
+address needs their address allowed, or the location exempted from the
+allowlist (it is token-protected). That is a deliberate decision, not a
+default.
+
+Web API settings (all optional, in `/etc/iceberg/web-api.env`):
+
+| Variable | Default | |
+|---|---|---|
+| `CDN_UPLOAD_SESSION_MAX_BYTES` | 8 GiB | total declared size of one upload |
+| `CDN_UPLOAD_MAX_FILE_BYTES` | 2 GiB | one file |
+| `CDN_UPLOAD_MAX_FILES` | 5000 | files in one upload |
+| `CDN_UPLOAD_MAX_SESSIONS` | 4 | open uploads at once, all tokens |
+| `CDN_UPLOAD_PER_TOKEN_PER_MIN` | 3000 | requests per token per minute |
+| `CDN_UPLOAD_AUTH_FAILS_PER_MIN` | 20 | bad tokens per address per minute before 429 |
+
+Every token use is written to `cdn_upload_log` and shown under Upload
+tokens on the CDN page; token creation and revocation are in the panel
+audit log. A token can't go live, delete, or edit existing rows; a new
+base does add rows (marked online) for its own, new client version.
+
 ## Backups
 
 The panel's database belongs to `iceberg-admin`, so the game's backup job
@@ -225,6 +273,18 @@ panel then sets that game account back to player at startup (and every
 a server was down; journal: `[PANEL] reconcile`). Another
 owner can enable it again on purpose, which makes it an ordinary owner row.
 
+## Fallback login (no Cloudflare Access)
+
+With `CF_ACCESS_TEAM` and `CF_ACCESS_AUD` both unset, the panel uses its own
+username/password login instead of Cloudflare Access (setting only one of
+them is a startup error). `ADMIN_PANEL_SECRET` and `PANEL_CSRF_KEY` are
+still required. In this mode `PANEL_OWNERS` lists **game usernames**
+(lowercase), and sign-in additionally requires a game staff account
+(admin/moderator) with a valid password — see
+[`../docs/ADMIN_PANEL.md`](../docs/ADMIN_PANEL.md#login-modes) for the full
+flow. The panel binds `ADMIN_PANEL_HOST` (default `0.0.0.0`), so without a
+tunnel/proxy in front, firewall the port (e.g. ufw allow-list by source IP).
+
 ## Rollback
 
 1. `sudo systemctl disable --now iceberg-admin`
@@ -247,6 +307,16 @@ The copy isn't atomic, so don't restart a service while it runs. If one
 restarts mid-copy anyway, its admin module logs `[ADMIN] ... failed to
 start` and the service runs as plain iceberg; restart it again once the
 copy is done.
+
+The script copies `admin-panel/`, `web-api/src/admin/` and
+`smartfox-server/src/admin/` only — **not** web-api core. If the update
+includes core changes the admin module calls into (e.g. the player
+operations exported from `web-api/src/routes/dashboard.ts`), do the normal
+iceberg web-api deploy first (or at least before restarting the web API),
+then restart `iceberg-web-api` and `iceberg-admin`. A game-server restart
+(drops everyone online) is only needed when its admin module or the shared
+files it imports actually change behaviour; new shared actions/caps are
+backward compatible and can wait for the next natural restart.
 
 ## Deploying the moderation features (2a)
 
@@ -289,3 +359,24 @@ backups if that matters.
 Rollback: restart the previous web API and panel; the `chat_log` table can
 stay (nothing reads it). To drop the stored chat now, run
 `DELETE FROM chat_log;` against the game database with the web API stopped.
+
+## Deploying the Parties page
+
+Nothing new to set up: no new setting, table or env var. The schedule lives in
+the game database (`party_schedule` setting) and the first read carries the old
+`party_override` over.
+
+1. **Web API**: normal iceberg deploy, then restart the web API (new
+   `/cdn/party-schedule.json` v2, schedule store and catalog).
+2. **Admin modules and panel**: `bash admin-panel/deploy-admin.sh --dry-run`,
+   then for real; restart `iceberg-admin` and the web API again for its admin
+   module. The game server (`/parties/refresh`, `party.refetch`) needs its
+   restart too; until then a change reaches players within 15 minutes.
+3. **Client**: ship a release whose build carries `parties.json` (the Unity Ship
+   step writes it). Until the live release has one, the page shows "Party list
+   comes from the old calendar" and runs without phases or content checks.
+4. **Live check**: open Parties as an admin (read only), as an owner run a
+   side event now and end it, and confirm the audit log shows both.
+
+Rollback: restart the previous web API, panel and game server. The
+`party_schedule` setting can stay; the old code ignores it.

@@ -26,9 +26,21 @@ export const ACTIONS: Record<string, ActionDef> = Object.freeze(Object.assign(Ob
   // The island client's CDN list: a bad list strands builds, so edits are owner-only.
   def("cdn.view", "admin"),
   def("cdn.edit", "owner", true),
+  // Go live / withdraw a content release and pick required packs: reversible, so admins may.
+  def("cdn.publish", "admin"),
+  // Which daily challenges run on which day (one schedule for everyone).
+  def("dailies.view", "admin"),
+  def("dailies.edit", "owner", true),
+  // Party schedule: when each party and its phases run (server-owned timing).
+  def("parties.view", "admin"),
+  def("parties.edit", "owner", true),
   // Moderation (sub-project 2a). The listeners check these again and
   // also apply the rank rule (shared/rank.ts).
   def("players.view", "moderator"),
+  // Editing a player's profile/account in the panel. Moderators may only
+  // change the basic fields; the web API refuses the rest (renames, mascot
+  // XP, quests, role, import, delete, password) for them.
+  def("players.edit", "moderator"),
   def("player.kick", "moderator", false, true),
   def("player.mute", "moderator", false, true),
   def("player.unmute", "moderator", false, true),

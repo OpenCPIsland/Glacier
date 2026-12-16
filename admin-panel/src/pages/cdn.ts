@@ -16,15 +16,20 @@ import type { RouteCtx, RouteDef } from "../pipeline.ts";
 import { htmlResponse } from "../pipeline.ts";
 import type { Store } from "../store.ts";
 import { html, type SafeHtml } from "../web.ts";
-import { view, errorPage } from "./layout.ts";
+import { page, errorPage } from "./layout.ts";
+import { cdnVersionRoutes, STALE_COPY, versionsSection, type VersionView } from "./cdn-versions.ts";
+import { cdnTokenRoutes, tokensSection, type TokenRow, type UploadRow } from "./cdn-tokens.ts";
 
 const PLATFORMS = ["standalonewindows64", "standaloneosx", "standalonelinux64", "android", "ios", "webgl"];
 const WARNING = "Builds not on this list get the forced-upgrade screen. Turning the CDN off fixes it on their next boot.";
 const RELEASE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 
-interface Entry { client: string; platform: string; contentVersion: string; release?: string }
+interface Entry { client: string; platform: string; contentVersion: string; release?: string; mode?: "online" }
 interface Config { enabled: boolean; entries: Entry[]; setBy?: string; setAt?: string }
-interface Release { id: string; bundles: number; platforms: string[]; catalog?: string; importedAt: string }
+interface Release { id: string; kind?: "base" | "release"; bundles: number; platforms: string[]; catalog?: string; importedAt: string }
+interface Loaded { config: Config; releases: Release[]; versions: VersionView[]; tokens: { tokens: TokenRow[]; uploads: UploadRow[] } | null }
+/** What a row without a release uses: its version's base content (Online) or the embedded content (Offline). */
+const noRelease = (e: { mode?: string }) => (e.mode === "online" ? "Base content" : "Offline/embedded");
 export interface UploadSettings { dir: string; maxBytes: number }
 
 const key = (e: Entry) => `${e.client}|${e.platform}|${e.contentVersion}|${e.release ?? ""}`;
@@ -32,16 +37,20 @@ const label = (e: Entry) => `${e.client} ${e.platform} ${e.contentVersion.slice(
 const mb = (n: number) => `${Math.round(n / 1024 / 1024)} MB`;
 
 export function cdnRoutes(clients: Clients, store: Store, uploads: UploadSettings): Record<string, RouteDef> {
-  const load = async (ctx: RouteCtx): Promise<{ ok: true; config: Config; releases: Release[] } | { ok: false; res: Response }> => {
-    const r = await clients.callWebApi(ctx.actor, "cdn.view", "GET", "/cdn");
-    if (r.ok && r.status === 200 && r.json?.config) {
-      // An older web API has no releases route yet: the page still works without the list.
+  const load = async (ctx: RouteCtx): Promise<({ ok: true } & Loaded) | { ok: false; res: Response }> => {
+    const r = await clients.callWebApi(ctx.actor, "cdn.view", "GET", "/cdn/overview");
+    if (r.ok && r.status === 200 && r.json?.config && Array.isArray(r.json.versions)) {
       const rel = await clients.callWebApi(ctx.actor, "cdn.view", "GET", "/cdn/releases");
       const releases: Release[] = rel.ok && rel.status === 200 && Array.isArray(rel.json?.releases) ? rel.json.releases : [];
-      return { ok: true, config: r.json.config, releases };
+      let tokens: Loaded["tokens"] = null;
+      if (can(ctx.staff.role, ctx.staff.extras, "cdn.edit")) {
+        const t = await clients.callWebApi(ctx.actor, "cdn.edit", "GET", "/cdn/tokens");
+        tokens = t.ok && t.status === 200 && Array.isArray(t.json?.tokens) ? { tokens: t.json.tokens, uploads: Array.isArray(t.json.uploads) ? t.json.uploads : [] } : { tokens: [], uploads: [] };
+      }
+      return { ok: true, config: r.json.config, releases, versions: r.json.versions, tokens };
     }
     const why = r.ok ? `HTTP ${r.status}` : r.detail;
-    return { ok: false, res: htmlResponse(view(ctx, "CDN", html`<p class="error">Couldn't load the CDN settings: ${why}</p>`), 502) };
+    return { ok: false, res: htmlResponse(page({ title: "CDN", staff: ctx.staff, csrf: ctx.csrf, body: html`<p class="error">Couldn't load the CDN settings: ${why}</p>` }), 502) };
   };
 
   function releasesSection(ctx: RouteCtx, releases: Release[], edit: boolean): SafeHtml {
@@ -54,35 +63,47 @@ export function cdnRoutes(clients: Clients, store: Store, uploads: UploadSetting
     return html`<h2>Releases</h2><p class="muted">Content players download instead of embedded content. A build uses one only if its row names it.</p>${table}${form}`;
   }
 
-  function listing(ctx: RouteCtx, c: Config, releases: Release[], banner?: SafeHtml): SafeHtml {
+  function listing(ctx: RouteCtx, l: Loaded, banner?: SafeHtml): SafeHtml {
+    const { config: c, releases, versions } = l;
     const edit = can(ctx.staff.role, ctx.staff.extras, "cdn.edit");
     const status = html`<p>The CDN is <b>${c.enabled ? "on" : "off"}</b> (${c.setAt ? html`set by ${c.setBy ?? "?"} at ${c.setAt}` : html`never set`}).</p><p class="warn">${WARNING}</p>`;
+    const versionsHtml = versionsSection(ctx, versions, c.setAt ?? "none");
     if (!edit) {
-      return view(ctx, "CDN", html`${banner ?? html``}${status}<table><thead><tr><th>Client</th><th>Platform</th><th>Content version</th><th>Release</th></tr></thead><tbody>${c.entries.map((e) => html`<tr><td>${e.client}</td><td>${e.platform}</td><td><code>${e.contentVersion}</code></td><td>${e.release ?? ""}</td></tr>`)}</tbody></table>${releasesSection(ctx, releases, false)}`);
+      return page({
+        title: "CDN", staff: ctx.staff, csrf: ctx.csrf,
+        body: html`${banner ?? html``}${status}${versionsHtml}<h2>Rows</h2><table><thead><tr><th>Client</th><th>Platform</th><th>Content version</th><th>Content</th></tr></thead><tbody>${c.entries.map((e) => html`<tr><td>${e.client}</td><td>${e.platform}</td><td><code>${e.contentVersion}</code></td><td>${e.release ? `Release ${e.release}` : noRelease(e)}</td></tr>`)}</tbody></table>${releasesSection(ctx, releases, false)}`,
+      });
     }
     const select = (cur: string) => html`<select name="platform">${PLATFORMS.map((p) => html`<option value="${p}"${p === cur ? html` selected` : html``}>${p}</option>`)}</select>`;
     // A row naming a release that isn't listed (deleted from disk) keeps its choice, so a save doesn't silently drop it.
     // A row is offered only releases that cover its platform; a new row (no platform yet) is offered all of them.
-    const releaseSelect = (cur: string, platform = "") => {
-      const ids = releases.filter((r) => !platform || r.platforms.includes(platform)).map((r) => r.id);
+    // Base content is never a row's release: a row with none uses its base.
+    const releaseSelect = (cur: string, platform = "", empty = "Offline/embedded") => {
+      const ids = releases.filter((r) => r.kind !== "base" && (!platform || r.platforms.includes(platform))).map((r) => r.id);
       if (cur && !ids.includes(cur)) ids.push(cur);
-      return html`<select name="release"><option value=""${cur === "" ? html` selected` : html``}>embedded</option>${ids.map((id) => html`<option value="${id}"${id === cur ? html` selected` : html``}>${id}</option>`)}</select>`;
+      return html`<select name="release"><option value=""${cur === "" ? html` selected` : html``}>${empty}</option>${ids.map((id) => html`<option value="${id}"${id === cur ? html` selected` : html``}>${id}</option>`)}</select>`;
     };
-    const rows = [...c.entries.map((e, i) => html`<tr><td><input name="client" value="${e.client}"></td><td>${select(e.platform)}</td><td><input name="contentVersion" value="${e.contentVersion}" size="42"></td><td>${releaseSelect(e.release ?? "", e.platform)}</td><td><label><input type="checkbox" name="remove" value="${i}"> remove</label></td></tr>`),
+    const rows = [...c.entries.map((e, i) => html`<tr><td><input name="client" value="${e.client}"></td><td>${select(e.platform)}</td><td><input name="contentVersion" value="${e.contentVersion}" size="42"></td><td>${releaseSelect(e.release ?? "", e.platform, noRelease(e))}</td><td><label><input type="checkbox" name="remove" value="${i}"> remove</label></td></tr>`),
       html`<tr><td><input name="client" placeholder="1.15.0"></td><td>${select("")}</td><td><input name="contentVersion" size="42" placeholder="40 hex characters"></td><td>${releaseSelect("")}</td><td class="muted">new row</td></tr>`];
-    return view(ctx, "CDN", html`${banner ?? html``}${status}<form method="post" action="/cdn/save"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="rev" value="${c.setAt ?? "none"}">
+    return page({
+      title: "CDN", staff: ctx.staff, csrf: ctx.csrf,
+      body: html`${banner ?? html``}${status}${versionsHtml}<h2>Rows (advanced)</h2><form method="post" action="/cdn/save"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="rev" value="${c.setAt ?? "none"}">
 <p><label><input type="checkbox" name="enabled" value="1"${c.enabled ? html` checked` : html``}> CDN on</label></p>
 <table><thead><tr><th>Client</th><th>Platform</th><th>Content version</th><th>Content</th><th></th></tr></thead><tbody>${rows}</tbody></table>
 <p><label>Import rows (JSON printed by tools/cdn-seed-versions.ts)<br><textarea name="import" rows="4" cols="80"></textarea></label></p>
-<button>Review…</button></form>${releasesSection(ctx, releases, true)}`);
+<button>Review…</button></form>${releasesSection(ctx, releases, true)}${l.tokens ? tokensSection(ctx, l.tokens.tokens, l.tokens.uploads) : html``}`,
+    });
   }
 
-  const staleCopy = "The CDN settings changed since you opened this page (another owner may have edited them). Go back to CDN and try again.";
+  const staleCopy = STALE_COPY;
+  const show = async (ctx: RouteCtx, banner: SafeHtml) => { const l = await load(ctx); return l.ok ? listing(ctx, l, banner) : l.res; };
 
   return {
+    ...cdnVersionRoutes(clients, store, show),
+    ...cdnTokenRoutes(clients, store),
     "GET /cdn": {
       action: "cdn.view", method: "GET",
-      async run(ctx) { const l = await load(ctx); return l.ok ? listing(ctx, l.config, l.releases) : l.res; },
+      async run(ctx) { const l = await load(ctx); return l.ok ? listing(ctx, l) : l.res; },
     },
     "POST /cdn/releases/upload": {
       action: "cdn.edit", method: "POST",
@@ -113,7 +134,7 @@ export function cdnRoutes(clients: Clients, store: Store, uploads: UploadSetting
           });
           const l = await load(ctx);
           if (!l.ok) return l.res;
-          return listing(ctx, l.config, l.releases, html`<p class="muted">Imported release <b>${rel.id}</b>: ${rel.bundles} bundle(s) for ${rel.platforms.join(", ")}. Give a build this release below to use it.</p>`);
+          return listing(ctx, l, html`<p class="muted">Imported release <b>${rel.id}</b>: ${rel.bundles} bundle(s) for ${rel.platforms.join(", ")}. Give a build this release below to use it.</p>`);
         } catch (err) {
           return fail(500, "Couldn't stage the upload. It has been logged.", (err as Error).message);
         } finally {
@@ -170,14 +191,17 @@ export function cdnRoutes(clients: Clients, store: Store, uploads: UploadSetting
 
         if (!confirmed) {
           const headline = current.enabled === after.enabled ? (after.enabled ? "Keep the CDN on" : "Keep the CDN off") : after.enabled ? "Turn the CDN on" : "Turn the CDN off";
-          return view(ctx, "Confirm", html`<p><b>${headline}</b> with ${after.entries.length} build(s).</p>
+          return page({
+            title: "Confirm", staff: ctx.staff, csrf: ctx.csrf,
+            body: html`<p><b>${headline}</b> with ${after.entries.length} build(s).</p>
 <p>Added: ${added.length ? added.map((e) => html`<code>${label(e)}</code> `) : html`none`}</p>
 <p>Removed: ${gone.length ? gone.map((e) => html`<code>${label(e)}</code> `) : html`none`}</p>
 ${after.enabled ? html`<p class="warn">${WARNING}</p>` : html``}
 <form method="post" action="/cdn/save"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="rev" value="${rev}">
 ${after.enabled ? html`<input type="hidden" name="enabled" value="1">` : html``}
 ${after.entries.map((e) => html`<input type="hidden" name="client" value="${e.client}"><input type="hidden" name="platform" value="${e.platform}"><input type="hidden" name="contentVersion" value="${e.contentVersion}"><input type="hidden" name="release" value="${e.release ?? ""}">`)}
-<input type="hidden" name="confirm" value="1"><button>Confirm</button> <a href="/cdn">Cancel</a></form>`);
+<input type="hidden" name="confirm" value="1"><button>Confirm</button> <a href="/cdn">Cancel</a></form>`,
+          });
         }
 
         appendAudit(store, {
@@ -186,7 +210,7 @@ ${after.entries.map((e) => html`<input type="hidden" name="client" value="${e.cl
           reason: null, result: "ok", detail: null,
         });
         const fresh = await load(ctx);
-        return listing(ctx, after, fresh.ok ? fresh.releases : l.releases, html`<p class="muted">Saved. Clients pick this up on their next boot.</p>`);
+        return listing(ctx, { ...(fresh.ok ? fresh : l), config: after }, html`<p class="muted">Saved. Clients pick this up on their next boot.</p>`);
       },
     },
   };

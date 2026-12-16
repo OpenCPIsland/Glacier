@@ -8,7 +8,7 @@ import { htmlResponse, type RouteCtx } from "../pipeline.ts";
 import { listTemplates, type AppliesTo } from "../templates.ts";
 import type { Store } from "../store.ts";
 import { html, visible, SafeHtml } from "../web.ts";
-import { view } from "./layout.ts";
+import { page } from "./layout.ts";
 import { DOWN, SWID, noPlayer, playerPath } from "./shared.ts";
 
 const TITLE: Record<Kind, string> = { kick: "Kick", mute: "Mute", unmute: "Lift mute", warn: "Warn", ban: "Ban", unban: "Lift ban" };
@@ -75,7 +75,7 @@ ${chips(kind)}
   async function load(ctx: RouteCtx, swid: string, needLadder: boolean): Promise<{ ok: true; name: string; role: string } & { ladder: FormData_["ladder"] } | { ok: false; res: Response }> {
     const prof = await clients.callWebApi(ctx.actor, "players.view", "POST", "/player/profile", { swid });
     if (prof.ok && prof.status === 404) return { ok: false, res: noPlayer(ctx) };
-    if (!prof.ok || prof.status !== 200) return { ok: false, res: htmlResponse(view(ctx, "Player", DOWN, { active: "players" }), 502) };
+    if (!prof.ok || prof.status !== 200) return { ok: false, res: htmlResponse(page({ title: "Player", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: DOWN }), 502) };
     const ladder = needLadder ? await actions.fetchLadder(ctx, swid) : null;
     return { ok: true, name: visible(prof.json.displayName || prof.json.username), role: prof.json.role, ladder };
   }
@@ -88,7 +88,7 @@ ${chips(kind)}
       const rep = /^\d{1,9}$/.test(ctx.url.searchParams.get("report") ?? "") ? Number(ctx.url.searchParams.get("report")) : undefined;
       const d = { swid, name: l.name, ladder: l.ladder, report: rep };
       const body = html`${l.ladder ? ladderJson(ctx, l.ladder) : ""}<p><a href="${playerPath(swid)}">← ${l.name}</a></p>${form(kind, ctx, d)}`;
-      return htmlResponse(view(ctx, `${TITLE[kind]} ${l.name}`, body, { active: "players" }));
+      return htmlResponse(page({ title: `${TITLE[kind]} ${l.name}`, staff: ctx.staff, csrf: ctx.csrf, active: "players", body }));
     },
     /** The dialogs for the player page: one per permitted kind. */
     async dialogs(ctx: RouteCtx, swid: string, name: string, kinds: Kind[]): Promise<SafeHtml> {

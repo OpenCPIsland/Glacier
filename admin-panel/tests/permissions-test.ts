@@ -16,10 +16,10 @@ check(can("admin", [], "toString") === false && can("owner", [], "__proto__") ==
 check(IN_GAME_ROLE.owner === "admin" && IN_GAME_ROLE.admin === "admin" && IN_GAME_ROLE.moderator === "moderator", "in-game role mapping");
 check(ROLE_RANK.moderator < ROLE_RANK.admin && ROLE_RANK.admin < ROLE_RANK.owner, "role ordering");
 check(isRole("admin") && !isRole("player") && !isRole("toString") && !isRole(undefined), "isRole");
-const CORE = ["audit.verify", "audit.view", "cdn.edit", "cdn.view", "dashboard.view", "role.sync", "staff.edit", "staff.view"];
+const CORE = ["audit.verify", "audit.view", "cdn.edit", "cdn.publish", "cdn.view", "dailies.edit", "dailies.view", "dashboard.view", "parties.edit", "parties.view", "role.sync", "staff.edit", "staff.view"];
 // Moderation actions (sub-project 2a): action → [min role, needs reason].
 const MOD: Record<string, [Role, boolean]> = {
-  "players.view": ["moderator", false], "player.kick": ["moderator", true], "player.mute": ["moderator", true],
+  "players.view": ["moderator", false], "players.edit": ["moderator", false], "player.kick": ["moderator", true], "player.mute": ["moderator", true],
   "player.unmute": ["moderator", true], "player.warn": ["moderator", true], "player.ban": ["moderator", true],
   "player.ban.permanent": ["admin", true], "player.unban": ["moderator", true], "ban.lift.any": ["admin", false],
   "reports.view": ["moderator", false], "reports.resolve": ["moderator", true], "notes.view": ["moderator", false],
@@ -47,5 +47,7 @@ check(outranks("owner", "admin"), "the owner acts on in-game admins");
 check(MOD_BAN_MAX_HOURS === 72 && MUTE_MAX_MINUTES === 10080, "caps");
 check(ACTIONS["staff.edit"]!.destructive && ACTIONS["role.sync"]!.destructive && !ACTIONS["dashboard.view"]!.destructive, "destructive flags");
 check(can("admin", [], "cdn.view") && !can("moderator", [], "cdn.view") && !can("admin", [], "cdn.edit") && !can("admin", ["cdn.edit"], "cdn.edit") && can("owner", [], "cdn.edit") && ACTIONS["cdn.edit"]!.destructive, "cdn.view is admin, cdn.edit is owner-only and destructive");
+check(can("admin", [], "dailies.view") && !can("moderator", [], "dailies.view") && !can("admin", [], "dailies.edit") && can("owner", [], "dailies.edit"), "dailies.view is admin, dailies.edit is owner-only");
+check(can("admin", [], "parties.view") && !can("moderator", [], "parties.view") && !can("admin", [], "parties.edit") && can("owner", [], "parties.edit") && !can("admin", ["parties.edit"], "parties.edit"), "parties.view is admin, parties.edit is owner-only (extras can't grant it)");
 
 finish();

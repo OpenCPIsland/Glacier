@@ -510,7 +510,6 @@ app.use(routes.cpipeRoutes);
 app.use('/mix', routes.mixRoutes);
 app.use(routes.mixRoutes);
 app.use(routes.diagnosticsRoutes);
-app.use(routes.dashboardRoutes);
 
 // =============================================================================
 // Error Handling

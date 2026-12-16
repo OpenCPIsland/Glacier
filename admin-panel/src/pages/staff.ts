@@ -9,7 +9,7 @@ import { htmlResponse } from "../pipeline.ts";
 import { expectedGameRole, type RoleSync, type Resolved } from "../role-sync.ts";
 import { normEmail, type Store, type StaffRow } from "../store.ts";
 import { html, playerText, type SafeHtml } from "../web.ts";
-import { view, errorPage } from "./layout.ts";
+import { page, errorPage } from "./layout.ts";
 
 const ROLES: Role[] = ["moderator", "admin", "owner"];
 // Extras a staff row may be granted: never an owner-minimum action.
@@ -142,12 +142,18 @@ ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input t
     const add = owner ? html`<h2>Add staff</h2><form method="post" action="/staff/add">${tokens}
 <input name="email" type="email" placeholder="email they sign in with" required> ${roleSelect("moderator")} ${extrasBoxes([])}
 <input name="link" placeholder="game username or {swid} (optional)"> <button>Add…</button></form>` : html``;
-    return view(ctx, "Staff", html`${banner ?? html``}<table><thead><tr><th>Email</th><th>Panel role</th><th>Extras</th><th>Game account</th><th>In-game role</th><th>Sync</th>${owner ? html`<th>Actions</th>` : html``}</tr></thead><tbody>${body}</tbody></table>${add}`);
+    return page({
+      title: "Staff", staff: ctx.staff, csrf: ctx.csrf,
+      body: html`${banner ?? html``}<table><thead><tr><th>Email</th><th>Panel role</th><th>Extras</th><th>Game account</th><th>In-game role</th><th>Sync</th>${owner ? html`<th>Actions</th>` : html``}</tr></thead><tbody>${body}</tbody></table>${add}`,
+    });
   }
 
   function confirmPage(ctx: RouteCtx, p: Proposed): SafeHtml {
-    return view(ctx, "Confirm", html`<p>${describe(p)}</p><form method="post" action="${ctx.url.pathname}"><input type="hidden" name="_csrf" value="${ctx.csrf}">${hidden(ctx.form!)}
-<input type="hidden" name="rev" value="${revision(p.before)}"><input type="hidden" name="confirm" value="1"><button>Confirm</button> <a href="/staff">Cancel</a></form>`);
+    return page({
+      title: "Confirm", staff: ctx.staff, csrf: ctx.csrf,
+      body: html`<p>${describe(p)}</p><form method="post" action="${ctx.url.pathname}"><input type="hidden" name="_csrf" value="${ctx.csrf}">${hidden(ctx.form!)}
+<input type="hidden" name="rev" value="${revision(p.before)}"><input type="hidden" name="confirm" value="1"><button>Confirm</button> <a href="/staff">Cancel</a></form>`,
+    });
   }
 
   function change(op: Proposed["op"], action: "staff.edit" | "role.sync"): RouteDef {

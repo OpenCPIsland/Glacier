@@ -3,7 +3,7 @@ import { queryAudit, verifyChain, type AuditFilter } from "../audit.ts";
 import type { RouteCtx, RouteDef } from "../pipeline.ts";
 import type { Store } from "../store.ts";
 import { html, playerText, type SafeHtml } from "../web.ts";
-import { view } from "./layout.ts";
+import { page } from "./layout.ts";
 
 const PAGE = 50;
 const DAY_MS = 86_400_000;
@@ -48,14 +48,17 @@ function render(ctx: RouteCtx, store: Store, notice?: SafeHtml): SafeHtml {
 <td>${playerText(r.target)}</td><td>${r.result}</td><td>${playerText(r.reason)}</td><td>${playerText(r.detail)}</td><td><code>${playerText(r.params === null ? "" : JSON.stringify(r.params))}</code></td></tr>`);
   const nextQs = new URLSearchParams({ ...params, before: String(rows.at(-1)?.id ?? "") }).toString();
   const input = (name: string, ph: string, type = "text") => html`<input name="${name}" type="${type}" placeholder="${ph}" value="${params[name] ?? ""}">`;
-  return view(ctx, "Audit log", html`${notice ?? html``}
+  return page({
+    title: "Audit log", staff: ctx.staff, csrf: ctx.csrf,
+    body: html`${notice ?? html``}
 <form method="get" action="/audit">${input("actor", "staff email")} ${input("action", "action")} ${input("target", "target")}
 <select name="result"><option value="">any result</option>${RESULTS.map((r) => html`<option value="${r}"${params.result === r ? html` selected` : html``}>${r}</option>`)}</select>
 from ${input("from", "YYYY-MM-DD", "date")} to ${input("to", "YYYY-MM-DD", "date")} <button>Filter</button> <a href="/audit">Clear</a></form>
 <form method="post" action="/audit/verify"><input type="hidden" name="_csrf" value="${ctx.csrf}"><button>Verify chain</button></form>
 <table><thead><tr><th>#</th><th>When (UTC)</th><th>Staff</th><th>Role</th><th>Action</th><th>Target</th><th>Result</th><th>Reason</th><th>Detail</th><th>Params</th></tr></thead>
 <tbody>${body}</tbody></table>
-${rows.length === PAGE ? html`<p><a href="/audit?${nextQs}">Older entries →</a></p>` : html`<p class="muted">End of log.</p>`}`);
+${rows.length === PAGE ? html`<p><a href="/audit?${nextQs}">Older entries →</a></p>` : html`<p class="muted">End of log.</p>`}`,
+  });
 }
 
 export function auditRoutes(store: Store): Record<string, RouteDef> {

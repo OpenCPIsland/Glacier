@@ -17,7 +17,15 @@ try {
   const staff: any = await import(`${process.cwd()}/src/utils/staffRoles.ts`);
   const mod: any = await import(`${process.cwd()}/src/services/moderation.ts`);
   const chat: any = await import(`${process.cwd()}/src/services/chatLog.ts`);
+  const avatarImages: any = await import(`${process.cwd()}/src/services/avatarImages.ts`);
+  const playerData: any = await import(`${process.cwd()}/src/services/playerData.ts`);
+  const lastLogin: any = await import(`${process.cwd()}/src/services/lastLogin.ts`);
+  const dash: any = await import(`${process.cwd()}/src/routes/dashboard.ts`);
+  const passwords: any = await import(`${process.cwd()}/src/utils/passwords.ts`);
   const cdn: any =await import(`${process.cwd()}/src/services/cdnConfig.ts`);
+  const dailies: any = await import(`${process.cwd()}/src/services/dailySchedule.ts`);
+  const partyStore: any = await import(`${process.cwd()}/src/services/partyStore.ts`);
+  const tokens: any = await import(`${process.cwd()}/src/services/cdnTokens.ts`);
   const db = new Database(process.env.ICEBERG_DB_PATH || `${process.cwd()}/src/cpi_data.db`);
   installRoleLock(db);
   if (!SECRET_OK) console.error("[ADMIN] disabled: ADMIN_PANEL_SECRET missing or short");
@@ -31,7 +39,19 @@ try {
       isStaffAdmin: staff.isStaffAdmin,
       mod,
       chat,
-      cdn: { get: cdn.getCdnConfig, set: cdn.setCdnConfig, validate: cdn.validateCdnConfigWithReleases, listReleases: cdn.listReleases, importStaged: cdn.importStagedRelease },
+      getActiveSessionBySwid: dbm.getActiveSessionBySwid,
+      avatarImages,
+      playerData,
+      lastLogin,
+      dashboardSessions: dash,
+      dashboardAdmin: dash,
+      getPlayerPassword: dbm.getPlayerPassword,
+      passwords,
+      cdn: { get: cdn.getCdnConfig, set: cdn.setCdnConfig, validate: cdn.validateCdnConfigWithReleases, listReleases: cdn.listReleases, importStaged: cdn.importStagedRelease, mergeModes: cdn.mergeModes,
+        overview: cdn.cdnOverview, goLive: cdn.goLive, withdraw: cdn.withdraw, deleteRelease: cdn.deleteRelease, setRequiredPacks: cdn.setRequiredPacks,
+        tokens: { create: tokens.createToken, revoke: tokens.revokeToken, list: tokens.listTokens, uploads: tokens.recentUploads } },
+      dailies: { get: dailies.getDailySchedule, setDay: dailies.setDailyDay, validate: dailies.validateDailySchedule, pool: dailies.taskPool },
+      parties: { view: () => partyStore.currentView(), change: partyStore.applyChange },
     });
   }
 } catch (err) {
