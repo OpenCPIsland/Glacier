@@ -14,8 +14,10 @@
  * 2017-02-15) with cdnRoot pointed here, the boot config's version set
  * by config.mix.cpipeConfigVersion, and one entry per desktop bundle
  * under data/mix/cpipe/AssetBundles/{windows64,standalonelinux64}/
- * (services/mixContent.ts). The bundle tree is scanned once at startup,
- * so newly imported bundles need a restart.
+ * (services/mixContent.ts), plus the bundles of a copied original-CDN
+ * layout, <version>/ClientBundles/<platform>/. The bundle tree is scanned
+ * at startup, so newly imported bundles need a restart or a rescan from the
+ * admin panel (rescanContent below).
  */
 import express from "express";
 import path from "path";
@@ -27,7 +29,15 @@ import manifestFile from "../../www/mix/cpipe-manifest.json";
 const router = express.Router();
 const FILES_ROOT = path.resolve(import.meta.dir, "../../www/mix/cpipe");
 const CONFIG_PATH = "donotcopy/n7c4c656";
-const CONTENT = scanContent(FILES_ROOT);
+let CONTENT = scanContent(FILES_ROOT);
+
+// For the admin module (src/admin/): read what the manifest lists now, or
+// rescan the bundle tree without a restart. /cpipe reads CONTENT on every
+// request, so a rescan is live at once.
+export function contentState() { return { root: FILES_ROOT, entries: CONTENT }; }
+export function rescanContent() { CONTENT = scanContent(FILES_ROOT); return Object.keys(CONTENT).length; }
+// The boot config's manifest entry as /cpipe serves it now.
+export function bootConfigEntry() { return { path: CONFIG_PATH, entry: { ...(manifestFile as any).manifest.paths[CONFIG_PATH], v: config.mix.cpipeConfigVersion } }; }
 
 import { bufferHashes, fileHashes, setGoogleStorageHeaders } from "../services/storageHeaders.ts";
 
@@ -49,9 +59,13 @@ router.get('/cpipe', (req, res) => {
 
 router.get('/cpipe/files/*', async (req, res, next) => {
     const segments = String((req.params as any)[0] ?? '').split('/');
-    if (segments.length > 1 && /^\d+$/.test(segments[0])) segments.shift();
-    const file = path.resolve(FILES_ROOT, segments.join('/'));
-    if (!file.startsWith(FILES_ROOT + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
+    const version = segments.length > 1 && /^\d+$/.test(segments[0]) ? segments.shift() : undefined;
+    const rest = segments.join('/');
+    // With a version in the URL, its folder (<version>/<path>) comes first,
+    // then the plain path.
+    const candidates = version ? [path.resolve(FILES_ROOT, version, rest), path.resolve(FILES_ROOT, rest)] : [path.resolve(FILES_ROOT, rest)];
+    const file = candidates.find((f) => f.startsWith(FILES_ROOT + path.sep) && existsSync(f) && statSync(f).isFile());
+    if (!file) {
         return next();
     }
     const stat = statSync(file);

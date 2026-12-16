@@ -1,7 +1,7 @@
 /**
- * Club Penguin Island - Web API Server
+ * Club Penguin Island and Disney Mix - CDN Server
  *
- * Main entry point for the game's HTTP API.
+ * Main entry point for the game's CDN server.
  * Routes are organized into separate modules for maintainability.
  */
 

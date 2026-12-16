@@ -28,6 +28,7 @@ import { makeRoleSync } from "./role-sync.ts";
 import { staffRoutes } from "./pages/staff.ts";
 import { auditRoutes } from "./pages/audit.ts";
 import { cdnRoutes } from "./pages/cdn.ts";
+import { cdnServerRoutes } from "./pages/cdn-server.ts";
 import { dailiesRoutes } from "./pages/dailies.ts";
 import { partiesRoutes } from "./pages/parties.ts";
 
@@ -53,7 +54,8 @@ verifier.verify = async (token, now) => {
   if (!result.ok) console.log(`${new Date().toISOString()} [DEBUG] access refused: ${result.why}`);
   return result;
 };
-const clients = makeClients(cfg.webapiUrl, cfg.gameUrl, cfg.secret);
+// CDN_ADMIN_URL: the CDN server's admin listener (iceberg, src/admin/).
+const clients = makeClients(cfg.webapiUrl, cfg.gameUrl, cfg.secret, process.env.CDN_ADMIN_URL || "http://127.0.0.1:8093");
 const pipeline = makePipeline(cfg, verifier, store);
 
 // Fallback (non-Cloudflare) login routes: see pages/login.ts.
@@ -108,7 +110,7 @@ const players = playerRoutes(clients, store, makeForms(clients, store, actions),
 const reports = reportRoutes(clients, store, actions);
 const filter = filterRoutes(clients, store), templates = templateRoutes(store);
 const chat = chatRoutes(clients, store);
-Object.assign(routes, players.exact, reports.exact, filter.exact, chat.exact, templates.exact, directorySessionsRoutes(clients), staffRoutes(store, roleSync, clients), auditRoutes(store), cdnRoutes(clients, store, { dir: cfg.uploadDir, maxBytes: cfg.uploadMaxBytes }), dailiesRoutes(clients, store), partiesRoutes(clients, store));
+Object.assign(routes, players.exact, reports.exact, filter.exact, chat.exact, templates.exact, directorySessionsRoutes(clients), staffRoutes(store, roleSync, clients), auditRoutes(store), cdnRoutes(clients, store, { dir: cfg.uploadDir, maxBytes: cfg.uploadMaxBytes }), cdnServerRoutes(clients, store), dailiesRoutes(clients, store), partiesRoutes(clients, store));
 
 // Disabled staff (incl. emails taken out of PANEL_OWNERS) lose their game
 // role too: now, and every 10 minutes in case a server was down.
