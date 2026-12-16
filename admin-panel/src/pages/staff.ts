@@ -1,9 +1,10 @@
 // Staff page: the staff list for admins, edits for owners. Every change
 // goes through a confirm page that states exactly what will happen, then
 // saves, audits, and syncs the linked game account's role.
-import { ACTIONS, isRole, type Role } from "../../shared/permissions.ts";
+import { ACTIONS, can, isRole, type Role } from "../../shared/permissions.ts";
 import type { Actor } from "../../shared/signing.ts";
 import { appendAudit } from "../audit.ts";
+import type { Clients } from "../clients.ts";
 import type { RouteCtx, RouteDef } from "../pipeline.ts";
 import { htmlResponse } from "../pipeline.ts";
 import { expectedGameRole, type RoleSync, type Resolved } from "../role-sync.ts";
@@ -14,13 +15,12 @@ import { page, errorPage } from "./layout.ts";
 const ROLES: Role[] = ["moderator", "admin", "owner"];
 // Extras a staff row may be granted: never an owner-minimum action.
 const GRANTABLE = Object.values(ACTIONS).filter((a) => a.minRole !== "owner").map((a) => a.action);
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 class Refusal extends Error {}
 const refuse = (msg: string): never => { throw new Refusal(msg); };
 
 interface Proposed {
-  op: "add" | "update" | "disable" | "enable" | "sync";
+  op: "add" | "update" | "disable" | "enable" | "sync" | "remove";
   email: string;
   before: StaffRow | null;
   after: { role: Role; extras: string[]; linkedSwid: string | null; disabled: boolean };
@@ -44,6 +44,7 @@ function describe(p: Proposed): SafeHtml {
   const game = p.link && p.link.ok ? html`; in-game role of ${playerText(p.link.username)} → <b>${p.after.disabled ? "player" : expectedGameRole({ ...p.before!, ...p.after, isConfigOwner: false } as StaffRow)}</b>` : html``;
   const old = p.oldLink && p.oldLink.ok ? html`; old account ${playerText(p.oldLink.username)} → <b>player</b> and unlocked` : html``;
   switch (p.op) {
+    case "remove": return html`Remove <b>${p.email}</b> from staff (they lose panel access)${p.link && p.link.ok ? html`; game account ${playerText(p.link.username)} → <b>player</b> and unlocked` : html``}.`;
     case "add":
       return html`Add <b>${p.email}</b> as <b>${p.after.role}</b> (extras: ${p.after.extras.join(", ") || "none"}); link ${linkName(p.link, p.after.linkedSwid)}${game}.`;
     case "update": {
@@ -56,7 +57,7 @@ function describe(p: Proposed): SafeHtml {
   }
 }
 
-export function staffRoutes(store: Store, sync: RoleSync): Record<string, RouteDef> {
+export function staffRoutes(store: Store, sync: RoleSync, clients: Clients): Record<string, RouteDef> {
   async function resolveLink(actor: Actor, raw: string): Promise<Resolved | null> {
     const q = raw.trim();
     if (!q) return null;
@@ -67,8 +68,15 @@ export function staffRoutes(store: Store, sync: RoleSync): Record<string, RouteD
 
   async function propose(op: Proposed["op"], ctx: RouteCtx): Promise<Proposed> {
     const f = ctx.form!;
-    const email = normEmail(String(f.get("email") ?? ""));
-    if (!EMAIL.test(email) || email.length > 254) refuse("Enter a valid email.");
+    // A new row is keyed by the game username, which is what they sign in with.
+    let email = normEmail(String(f.get("email") ?? ""));
+    if (op === "add") {
+      const account = await resolveLink(ctx.actor, String(f.get("link") ?? ""));
+      if (!account || !account.ok) refuse("Pick a game account.");
+      else if (account.role !== "admin" && account.role !== "moderator") refuse("That account isn't a game admin or moderator.");
+      else email = normEmail(account.username);
+    }
+    if (!email) refuse("No staff member given.");
     const before = store.getStaff(email);
     const self = email === ctx.staff.email;
 
@@ -83,7 +91,8 @@ export function staffRoutes(store: Store, sync: RoleSync): Record<string, RouteD
     let link: Resolved | null = null, oldLink: Resolved | null = null;
 
     if (op === "add" || op === "update") {
-      const r = String(f.get("role") ?? "");
+      const picked = op === "add" ? await resolveLink(ctx.actor, String(f.get("link") ?? "")) : null;
+      const r = picked && picked.ok ? picked.role : String(f.get("role") ?? "");
       if (!isRole(r)) refuse("Pick a role.");
       role = r as Role;
       extras = [...new Set(f.getAll("extras").map(String))].sort();
@@ -103,14 +112,31 @@ export function staffRoutes(store: Store, sync: RoleSync): Record<string, RouteD
       if (self) refuse("You can't disable yourself.");
       if (before!.isConfigOwner) refuse(`${email} is in PANEL_OWNERS; remove them there.`);
       disabled = true;
+    } else if (op === "remove") {
+      if (self) refuse("You can't remove yourself.");
+      if (before!.isConfigOwner) refuse(`${email} is in PANEL_OWNERS; remove them there.`);
     } else if (op === "enable") {
       disabled = false;
     }
-    if ((op === "disable" || op === "enable" || op === "sync") && linkedSwid) {
+    if ((op === "disable" || op === "enable" || op === "sync" || op === "remove") && linkedSwid) {
       const r = await sync.resolve(ctx.actor, linkedSwid);
       link = r.ok ? r : null;
     }
     return { op, email, before, after: { role, extras, linkedSwid, disabled }, link, oldLink };
+  }
+
+  // The only way to add staff: pick a moderator or admin from the game database.
+  // The account is linked and the panel role taken from it; they sign in with
+  // their game username and password.
+  async function addPicker(ctx: RouteCtx, rows: StaffRow[], tokens: SafeHtml): Promise<SafeHtml> {
+    const heading = html`<h2>Add staff</h2>`;
+    const r = await clients.callWebApi(ctx.actor, "staff.view", "POST", "/players/staff", {});
+    if (!r.ok || r.status !== 200 || !Array.isArray(r.json?.players)) return html`${heading}<p class="warn">Couldn't load the list from the web API (${r.ok ? `status ${r.status}` : "unreachable"}).</p>`;
+    const taken = new Set(rows.flatMap((s) => [s.email, s.linkedSwid?.toLowerCase() ?? ""]));
+    const free = (r.json.players as { swid: string; username: string; role: string }[]).filter((p) => !taken.has(String(p.swid).toLowerCase()) && !taken.has(normEmail(p.username)));
+    if (!free.length) return html`${heading}<p class="muted">Every game admin and moderator is already staff.</p>`;
+    const group = (role: string, label: string) => html`<optgroup label="${label}">${free.filter((p) => p.role === role).map((p) => html`<option value="${p.swid}">${playerText(p.username)}</option>`)}</optgroup>`;
+    return html`${heading}<form method="post" action="/staff/add">${tokens}<select name="link" aria-label="Game account" required><option value="">Choose…</option>${group("admin", "Admins")}${group("moderator", "Moderators")}</select> <button>Add</button></form>`;
   }
 
   async function listing(ctx: RouteCtx, banner?: SafeHtml): Promise<SafeHtml> {
@@ -119,7 +145,12 @@ export function staffRoutes(store: Store, sync: RoleSync): Record<string, RouteD
     const resolved = await Promise.all(rows.map((r) => (r.linkedSwid ? sync.resolve(ctx.actor, r.linkedSwid) : Promise.resolve(null))));
     const tokens = html`<input type="hidden" name="_csrf" value="${ctx.csrf}">`;
     const roleSelect = (cur: Role) => html`<select name="role">${ROLES.map((r) => html`<option value="${r}"${r === cur ? html` selected` : html``}>${r}</option>`)}</select>`;
-    const extrasBoxes = (cur: string[]) => GRANTABLE.map((x) => html`<label><input type="checkbox" name="extras" value="${x}"${cur.includes(x) ? html` checked` : html``}> ${x}</label> `);
+    // Ticked and greyed: comes with the role. Greyed boxes aren't submitted, so
+    // saving never turns a role permission into an extra.
+    const extrasBoxes = (role: Role, cur: string[]) => GRANTABLE.map((x) => {
+      const fromRole = can(role, [], x);
+      return html`<label><input type="checkbox" name="extras" value="${x}"${fromRole || cur.includes(x) ? html` checked` : html``}${fromRole ? html` disabled` : html``}> ${x}</label> `;
+    });
 
     const body = rows.map((r, i) => {
       const res = resolved[i];
@@ -131,20 +162,21 @@ export function staffRoutes(store: Store, sync: RoleSync): Record<string, RouteD
       const account = r.linkedSwid ? (res && res.ok ? playerText(res.username) : playerText(r.linkedSwid)) : html`<span class="muted">none</span>`;
       const inGame = res && res.ok ? playerText(res.role) : html`<span class="muted">-</span>`;
       const actions = owner ? html`
-<form method="post" action="/staff/update">${tokens}<input type="hidden" name="email" value="${r.email}">${roleSelect(r.role)} ${extrasBoxes(r.extras)}
-<input name="link" value="${res && res.ok ? res.username : r.linkedSwid ?? ""}" placeholder="game username or {swid}"> <button>Change…</button></form>
+<form method="post" action="/staff/update">${tokens}<input type="hidden" name="email" value="${r.email}">${roleSelect(r.role)} ${extrasBoxes(r.role, r.extras)}
+<input type="hidden" name="link" value="${res && res.ok ? res.username : r.linkedSwid ?? (r.email.includes("@") ? "" : r.email)}"> <button>Change…</button></form>
 <form method="post" action="/staff/${r.disabled ? "enable" : "disable"}">${tokens}<input type="hidden" name="email" value="${r.email}"><button>${r.disabled ? "Enable…" : "Disable…"}</button></form>
+${r.isConfigOwner || r.email === ctx.staff.email ? html`` : html`<form method="post" action="/staff/remove">${tokens}<input type="hidden" name="email" value="${r.email}"><button>Remove…</button></form>`}
 ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input type="hidden" name="email" value="${r.email}"><button>Sync role…</button></form>` : html``}` : html``;
-      return html`<tr><td>${r.email}${r.isConfigOwner ? html` <span class="muted">(PANEL_OWNERS)</span>` : html``}${r.disabled ? html` <span class="error">disabled</span>` : html``}</td>
+      const same = !!res && res.ok && res.username.toLowerCase() === r.email;
+      const who = same ? account : html`${r.email}`;
+      return html`<tr><td>${who}${r.isConfigOwner ? html` <span class="muted">(PANEL_OWNERS)</span>` : html``}${r.disabled ? html` <span class="error">disabled</span>` : html``}</td>
 <td>${r.role}</td><td>${r.extras.join(", ") || html`<span class="muted">none</span>`}</td><td>${account}</td><td>${inGame}</td><td>${state}</td>${owner ? html`<td>${actions}</td>` : html``}</tr>`;
     });
 
-    const add = owner ? html`<h2>Add staff</h2><form method="post" action="/staff/add">${tokens}
-<input name="email" type="email" placeholder="email they sign in with" required> ${roleSelect("moderator")} ${extrasBoxes([])}
-<input name="link" placeholder="game username or {swid} (optional)"> <button>Add…</button></form>` : html``;
+    const admins = owner ? await addPicker(ctx, rows, tokens) : html``;
     return page({
       title: "Staff", staff: ctx.staff, csrf: ctx.csrf,
-      body: html`${banner ?? html``}<table><thead><tr><th>Email</th><th>Panel role</th><th>Extras</th><th>Game account</th><th>In-game role</th><th>Sync</th>${owner ? html`<th>Actions</th>` : html``}</tr></thead><tbody>${body}</tbody></table>${add}`,
+      body: html`${banner ?? html``}<table><thead><tr><th>Username</th><th>Panel role</th><th>Extras</th><th>Game account</th><th>In-game role</th><th>Sync</th>${owner ? html`<th>Actions</th>` : html``}</tr></thead><tbody>${body}</tbody></table>${admins}`,
     });
   }
 
@@ -165,9 +197,26 @@ ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input t
           if (err instanceof Refusal) return htmlResponse(errorPage(400, err.message), 400);
           throw err;
         }
-        if (ctx.form!.get("confirm") !== "1") return confirmPage(ctx, p);
-        if (ctx.form!.get("rev") !== revision(p.before)) {
+        if (op !== "add" && ctx.form!.get("confirm") !== "1") return confirmPage(ctx, p);
+        if (op !== "add" && ctx.form!.get("rev") !== revision(p.before)) {
           return htmlResponse(errorPage(409, "This staff row changed since you opened the confirm page (another owner may have edited it). Go back to Staff and try again."), 409);
+        }
+
+        if (op === "remove") {
+          const before = p.before!;
+          // Demote before deleting: the row is what lets a failed demotion be retried.
+          if (before.linkedSwid) {
+            store.setDisabled(ctx.staff.email, p.email, true);
+            const r = await sync.syncRole(ctx.actor, { ...before, linkedSwid: null, disabled: true }, before.linkedSwid);
+            if (!r.ok) return listing(ctx, html`<p class="warn">Not removed yet: ${p.email} is disabled, but their game account couldn't be reset (${r.step}): ${r.detail}. Fix that, then press Remove again.</p>`);
+          }
+          store.removeStaff(p.email);
+          appendAudit(store, {
+            actor: ctx.staff.email, role: ctx.staff.role, action: "staff.edit", target: p.email,
+            params: { op, before: { role: before.role, extras: before.extras, link: before.linkedSwid, disabled: before.disabled } },
+            reason: null, result: "ok", detail: null,
+          });
+          return listing(ctx, html`<p class="muted">Removed.</p>`);
         }
 
         if (op !== "sync") {
@@ -183,7 +232,7 @@ ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input t
         const row = store.getStaff(p.email)!;
         const needsSync = row.linkedSwid || (p.before?.linkedSwid && p.before.linkedSwid !== row.linkedSwid);
         let banner = html`<p class="muted">Saved.</p>`;
-        if (needsSync) {
+        if (needsSync && !(op === "add" && p.link?.ok && p.link.configAdmin)) {
           const r = await sync.syncRole(ctx.actor, row, p.before?.linkedSwid ?? null);
           banner = r.ok ? html`<p class="muted">Saved and synced to the game.</p>` : html`<p class="warn">Saved, but the game account is out of sync (${r.step}): ${r.detail}</p>`;
         }
@@ -199,7 +248,6 @@ ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input t
     "POST /staff/disable": change("disable", "staff.edit"),
     "POST /staff/enable": change("enable", "staff.edit"),
     "POST /staff/sync": change("sync", "role.sync"),
+    "POST /staff/remove": change("remove", "staff.edit"),
   };
 }
-
-

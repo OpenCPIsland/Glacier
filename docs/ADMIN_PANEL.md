@@ -25,7 +25,9 @@ browser ──► panel  (:8090, ADMIN_PANEL_HOST bind, default 0.0.0.0)
   (`BUN_OPTIONS=--preload=.../web-api/src/admin/index.ts`). Serves the signed
   listener and reaches the server's own modules through injected deps
   (`main.ts`): `database.ts` helpers, `services/moderation|chatLog|playerData|lastLogin|avatarImages`,
-  `utils/passwords`, and the ops exported from `routes/dashboard.ts`.
+  `utils/passwords`, and the player operations in `src/admin/player-admin.ts`
+  (which need no dashboard module — the former Glacier dashboard's
+  `routes/dashboard.ts` is gone and nothing in the admin module imports it).
 - **Game server admin module** (`smartfox-server/src/admin/`): signed listener
   for live-session actions only (`/online`, `/kick`, `/mute/apply|clear`, …).
 
@@ -111,15 +113,19 @@ same semantics as the dashboard's `GET /api/dashboard/players`):
   base64 (thumb under 1024 bytes counts as a placeholder — the full picture
   is preferred/falls back, as on the dashboard) and the panel serves it as
   `image/png` with version-based caching. The same avatar appears at 72px
-  in the player page header (`/player/profile` carries the versions).
+  in the player page header (`/player/profile` carries the versions) and in
+  the Online-now rows, joined by swid from `POST /players/avatars`
+  (batched by the panel; a player with no picture gets no `<img>`). The
+  Online-now World/Room cells show the server and room name parsed out of
+  the raw room string — the game server's zone name (`ClubPenguin`) is not
+  a world.
 
 ## Sessions
 
 `GET /sessions` (under More; `players.view`): Island game sessions plus
 Disney Mix sessions, with platform/expired/player filters and sortable
-columns. Data comes from `POST /players/sessions`, which runs the
-dashboard's own `listCpiSessions`/`listMixSessions`
-(`routes/dashboard.ts`): `player_sessions` (confirmed = Active, unconfirmed
+columns. Data comes from `POST /players/sessions`, which runs
+`listCpiSessions`/`listMixSessions` (`player-admin.ts`): `player_sessions` (confirmed = Active, unconfirmed
 = Opened) and the `*mix*session*` table found by shape, reading only an
 allowlist of columns so session keys never leave the database.
 
@@ -127,6 +133,18 @@ A Mix **session id is stripped server-side for moderator actors** in
 `routes-players.ts` (the panel also only renders it for admin/owner) —
 hiding it in the UI alone wouldn't be enough since the route itself is
 callable with a moderator-signed request.
+
+## Home room cards
+
+Home's live view (`src/live.ts` poller over SSE) makes **one card per
+room**: room name + headcount as the title, then `Server:`/`Locale:` lines
+parsed from the room name (`Server:Locale:Room::instance;…` — instances of
+the same room merge into one card), plus one `Version:` line per distinct
+client version among the occupants. Versions come from
+`POST /players/versions` (web-api `player_sessions.client_version`, joined
+by swid against the game server's `/online` list; rooms are split by client
+version in game, so a merged room can carry several). Rooms whose names
+don't parse keep the raw name and fall back to a `World:` line.
 
 ## Player editor (Edit tab)
 
@@ -150,10 +168,11 @@ Notes, Chat). `src/pages/playerEdit.ts` renders it from
 Visibility/editability on the tab itself: moderators see basic fields with
 username/role locked and no account cards; nobody can edit a player whose
 game role they don't outrank (own linked account excepted). The rules live
-once, in the exported ops in `web-api/src/routes/dashboard.ts`
-(`buildDashboardUserPayload`, `applyProfileEdits`, `changePlayerRole`,
-`importIntoPlayer`, `deletePlayer`, `removePlayerQuest`), shared by the
-dashboard HTTP handlers and these routes.
+in `web-api/src/admin/player-admin.ts` (`buildDashboardUserPayload`,
+`applyProfileEdits`, `changePlayerRole`, `importIntoPlayer`, `deletePlayer`,
+`removePlayerQuest`, `listCpiSessions`, `listMixSessions`) — formerly the
+Glacier dashboard's `routes/dashboard.ts`, moved here when that dashboard
+was removed, so these routes are its only consumer now.
 
 `players.edit` (moderator minimum) is defined in `shared/permissions.ts`;
 both the pipeline and the signed listener check it.
@@ -191,10 +210,9 @@ in `web-api/`.
 
 `bash admin-panel/deploy-admin.sh` copies `admin-panel/`,
 `web-api/src/admin/` and `smartfox-server/src/admin/` to
-`/opt/iceberg-admin/`. It does **not** copy web-api core
-(`web-api/src/routes/dashboard.ts` etc.) — deploy those with the normal
-iceberg deploy. At the moment the web API restarts, both the new core ops
-and the new admin module must be in place.
+`/opt/iceberg-admin/`. The player operations above (`player-admin.ts`) are
+part of that copy — no web-api core file is needed by the admin module
+anymore. Core changes still go through the normal iceberg deploy.
 
 Restart order: back up, restart `iceberg-web-api`, then `iceberg-admin`.
 The game server does not need a restart for panel/web-api-only changes

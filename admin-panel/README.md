@@ -58,7 +58,8 @@ Tests: `bash admin-panel/tests/run-all.sh`.
 Pages (each hidden from roles that can't use it, and refused server-side):
 
 - **Home**: player search, live tiles (online, open reports, active mutes,
-  active bans), rooms by world, recent staff actions (admin and up). The
+  active bans), live room cards (room, server, locale and occupant client
+  versions), recent staff actions (admin and up). The
   live values come from one shared poller (`src/live.ts`) that runs only
   while someone watches and cuts off staff who lose access.
 - **Players**: who is online, the full player directory below it (search,

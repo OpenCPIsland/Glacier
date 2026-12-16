@@ -1,7 +1,12 @@
 // Player lookup for the panel: search, profile, history, the directory,
-// sessions, penguin pictures, and the counts on the Home page. Read-only.
+// sessions, client versions, penguin pictures, the counts on the Home page,
+// and the player editor operations (see player-admin.ts).
 import { badRequest as bad } from "../../../admin-panel/shared/listener.ts";
 import { isSwid, str } from "./validate.ts";
+import {
+  applyProfileEdits, buildDashboardUserPayload, changePlayerRole, deletePlayer,
+  importIntoPlayer, listCpiSessions, listMixSessions, removePlayerQuest,
+} from "./player-admin.ts";
 import type { RouteTable, WebApiDeps } from "./routes.ts";
 
 const notFound = { status: 404, json: { error: "unknown player" } };
@@ -116,7 +121,7 @@ function identity(d: WebApiDeps, swid: string) {
 
 /** The edit target for a swid, resolved server-side so a caller can't name someone else. */
 function adminTarget(d: WebApiDeps, swid: string) {
-  const u = d.dashboardAdmin.buildDashboardUserPayload(swid);
+  const u = buildDashboardUserPayload(d, swid);
   return u ? { swid: u.identity.swid, username: u.identity.username, role: u.identity.role, u } : null;
 }
 
@@ -196,18 +201,67 @@ export const playerRoutes: RouteTable = {
     run: (body, d) => ({ status: 200, json: directoryPage(d, body) }),
   },
 
-  // CPI + Mix sessions, from the dashboard's own lists. A Mix session id is
+  // Every moderator and admin account, online or not, for the panel's Staff
+  // page. Filtered on the effective role, so STAFF_ADMINS accounts are in
+  // even when players.role says otherwise.
+  "/players/staff": {
+    method: "POST", action: "staff.view",
+    run(_body, d) {
+      const rows = d.rawDb.query(`SELECT pi.swid, pi.username, p.role FROM player_identity pi
+        LEFT JOIN players p ON p.username = pi.username ORDER BY pi.username COLLATE NOCASE`).all() as
+        { swid: string; username: string; role: string | null }[];
+      const players = rows.map((r) => ({ swid: r.swid, username: r.username, role: d.effectiveRole(r.username, r.role) }))
+        .filter((p) => p.role === "admin" || p.role === "moderator");
+      return { status: 200, json: { players } };
+    },
+  },
+
+  // CPI + Mix sessions (player-admin.ts). A Mix session id is
   // shown to admins/owners only, and stripped here (not just hidden by the
   // panel) for moderators.
   "/players/sessions": {
     method: "POST", action: "players.view",
     run(_body, d, actor) {
-      const cpi = d.dashboardSessions.listCpiSessions();
-      const mix = d.dashboardSessions.listMixSessions();
+      const cpi = listCpiSessions(d);
+      const mix = listMixSessions(d);
       const rows = actor.role === "moderator"
         ? mix.rows.map((r: any) => { const { sessionId: _sessionId, ...rest } = r; return rest; })
         : mix.rows;
       return { status: 200, json: { cpi, mix: { available: mix.available, rows } } };
+    },
+  },
+
+  // Client versions for the panel's live Home cards: the panel already has
+  // the online swids from the game server; this answers each one's active
+  // session client_version from player_sessions (rooms are split by client
+  // version, so a room's occupants can carry more than one).
+  "/players/versions": {
+    method: "POST", action: "players.view",
+    run(body, d) {
+      const raw = Array.isArray(body?.swids) ? body.swids : [];
+      const versions: Record<string, string> = {};
+      for (const swid of [...new Set(raw.filter(isSwid))].slice(0, 2000)) {
+        const row = d.getActiveSessionBySwid(swid) as { client_version?: unknown } | null;
+        if (typeof row?.client_version === "string" && row.client_version) versions[swid] = row.client_version;
+      }
+      return { status: 200, json: { versions } };
+    },
+  },
+
+  // Avatar versions for a batch of swids (the panel's online list joins
+  // these onto the game server's /online rows to show penguin pictures).
+  // Only swids with a current picture get an entry.
+  "/players/avatars": {
+    method: "POST", action: "players.view",
+    run(body, d) {
+      const raw = Array.isArray(body?.swids) ? body.swids : [];
+      const avatars: Record<string, { image: number | null; thumb: number | null }> = {};
+      for (const swid of [...new Set(raw.filter(isSwid))].slice(0, 2000)) {
+        const colourRow = d.rawDb.query("SELECT p.profile_colour AS colour FROM players p JOIN player_identity i ON p.username = i.username WHERE i.swid = ?").get(swid) as { colour: number | null } | null;
+        const versions = d.avatarImages.avatarVersions(swid, colourRow?.colour);
+        if (versions.image || versions.thumb) avatars[swid] = { image: versions.image, thumb: versions.thumb };
+      }
+      return { status: 200, json: { avatars } };
     },
   },
 
@@ -253,7 +307,7 @@ export const playerRoutes: RouteTable = {
       if (!body?.changes || typeof body.changes !== "object" || Array.isArray(body.changes)) return bad("changes required");
       const t = adminTarget(d, body.swid);
       if (!t) return notFound;
-      const r = d.dashboardAdmin.applyProfileEdits(t.swid, t.username, body.changes, actor.role !== "moderator");
+      const r = applyProfileEdits(d, t.swid, t.username, body.changes, actor.role !== "moderator");
       return r.ok ? { status: 200, json: { username: r.username } } : { status: r.status, json: { error: r.error } };
     },
   },
@@ -266,7 +320,7 @@ export const playerRoutes: RouteTable = {
       const t = adminTarget(d, body.swid);
       if (!t) return notFound;
       const actorSwid = typeof body?.actorSwid === "string" ? body.actorSwid : null;
-      return opReply(d.dashboardAdmin.changePlayerRole(actorSwid, t, body?.role, actor.email));
+      return opReply(changePlayerRole(d, actorSwid, t, body?.role, actor.email));
     },
   },
 
@@ -277,8 +331,8 @@ export const playerRoutes: RouteTable = {
       if (actor.role === "moderator") return ADMIN_ONLY;
       const t = adminTarget(d, body.swid);
       if (!t) return notFound;
-      if (String(body?.op) === "remove") return opReply(d.dashboardAdmin.removePlayerQuest(t, body?.quest, actor.email));
-      const r = d.dashboardAdmin.applyProfileEdits(t.swid, t.username, { completeQuest: body?.quest }, true);
+      if (String(body?.op) === "remove") return opReply(removePlayerQuest(d, t, body?.quest, actor.email));
+      const r = applyProfileEdits(d, t.swid, t.username, { completeQuest: body?.quest }, true);
       return r.ok ? { status: 200, json: { message: "" } } : { status: r.status, json: { error: r.error } };
     },
   },
@@ -292,7 +346,7 @@ export const playerRoutes: RouteTable = {
       const t = adminTarget(d, body.swid);
       if (!t) return notFound;
       const content = typeof body?.content === "string" ? body.content : "";
-      return opReply(d.dashboardAdmin.importIntoPlayer(t, content, actor.email));
+      return opReply(importIntoPlayer(d, t, content, actor.email));
     },
   },
 
@@ -304,7 +358,7 @@ export const playerRoutes: RouteTable = {
       const t = adminTarget(d, body.swid);
       if (!t) return notFound;
       const actorSwid = typeof body?.actorSwid === "string" ? body.actorSwid : null;
-      return opReply(d.dashboardAdmin.deletePlayer(actorSwid, t, actor.email));
+      return opReply(deletePlayer(d, actorSwid, t, actor.email));
     },
   },
 

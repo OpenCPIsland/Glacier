@@ -36,7 +36,7 @@ code, time, .mono { font-family: var(--mono); font-size: .88em; }
 .side .rule { height: 1px; background: var(--line); margin: .7rem .4rem; }
 .side .who { margin-top: auto; padding: .6rem; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
 .badge { margin-left: auto; min-width: 1.4rem; padding: 0 .4rem; text-align: center; font: 600 .75rem/1.4rem var(--sans); color: var(--accent-ink); background: var(--accent); border-radius: 999px; }
-main { flex: 1; min-width: 0; padding: 1.4rem 1.6rem 2rem; max-width: 72rem; }
+main { flex: 1; min-width: 0; padding: 1.4rem 1.6rem 2rem; max-width: 92rem; }
 .tabbar { display: none; }
 
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; }

@@ -309,11 +309,12 @@ start` and the service runs as plain iceberg; restart it again once the
 copy is done.
 
 The script copies `admin-panel/`, `web-api/src/admin/` and
-`smartfox-server/src/admin/` only — **not** web-api core. If the update
-includes core changes the admin module calls into (e.g. the player
-operations exported from `web-api/src/routes/dashboard.ts`), do the normal
-iceberg web-api deploy first (or at least before restarting the web API),
-then restart `iceberg-web-api` and `iceberg-admin`. A game-server restart
+`smartfox-server/src/admin/` only — **not** web-api core. The admin module
+is self-contained now (the player operations it needs live in
+`web-api/src/admin/player-admin.ts`, not in core), so a plain script run
+plus restarts covers panel/admin updates; do the normal iceberg web-api
+deploy first only when the update also changes web-api core itself. A
+game-server restart
 (drops everyone online) is only needed when its admin module or the shared
 files it imports actually change behaviour; new shared actions/caps are
 backward compatible and can wait for the next natural restart.

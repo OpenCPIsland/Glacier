@@ -31,10 +31,28 @@ export interface WebApiDeps {
   playerData: typeof import("../services/playerData.ts");
   /** The server's own services/lastLogin.ts (same module instance): the last-login column for directory rows. */
   lastLogin: typeof import("../services/lastLogin.ts");
-  /** The server's own routes/dashboard.ts sessions lists (same module instance). */
-  dashboardSessions: Pick<typeof import("../routes/dashboard.ts"), "listCpiSessions" | "listMixSessions">;
-  /** The server's own routes/dashboard.ts player operations (same module instance). */
-  dashboardAdmin: Pick<typeof import("../routes/dashboard.ts"), "buildDashboardUserPayload" | "applyProfileEdits" | "changePlayerRole" | "deletePlayer" | "importIntoPlayer" | "removePlayerQuest">;
+  // Database helpers for player-admin.ts (the server's own database.ts).
+  getPlayerBySwid(swid: string): any;
+  getFullPlayerData(username: string): any;
+  getPlayerProfile(username: string): any;
+  updatePlayerProfile(username: string, colour: number, daysOld: number): any;
+  setPlayerDisplayName(swid: string, name: string): boolean;
+  setPlayerEmails(swid: string, emails: { email?: string | null; parentEmail?: string | null }): any;
+  usernameTakenNoCase(name: string): boolean;
+  isDisplayNameTaken(name: string, swid: string): boolean;
+  setMascotXP(username: string, mascot: string, xp: number): any;
+  getOrCreateQuest(username: string, questId: string): any;
+  updateQuestStatus(username: string, questId: string, status: number, timesCompleted: number, when: string): any;
+  setPlayerRole(username: string, role: string): boolean;
+  isReservedStaffName(name: string): boolean;
+  isStaffRole(v: unknown): boolean;
+  notifyRoleUpdate(username: string, role: string): unknown;
+  checkName(name: string): { ok: boolean; name: string; reason?: string };
+  normalizeEmail(value: unknown): string | null;
+  isValidEmail(email: string): boolean;
+  logSafe(value: unknown, max?: number): string;
+  /** Mix client tokens (config.mix.lobby.clientTokens), hashed in player-admin.ts. */
+  mixClientTokens: string[];
   getPlayerPassword(swid: string): string | null;
   /** The server's own utils/passwords.ts (same module instance). */
   passwords: typeof import("../utils/passwords.ts");

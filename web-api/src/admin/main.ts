@@ -20,7 +20,11 @@ try {
   const avatarImages: any = await import(`${process.cwd()}/src/services/avatarImages.ts`);
   const playerData: any = await import(`${process.cwd()}/src/services/playerData.ts`);
   const lastLogin: any = await import(`${process.cwd()}/src/services/lastLogin.ts`);
-  const dash: any = await import(`${process.cwd()}/src/routes/dashboard.ts`);
+  const names: any = await import(`${process.cwd()}/src/utils/names.ts`);
+  const passwordReset: any = await import(`${process.cwd()}/src/services/passwordReset.ts`);
+  const notifier: any = await import(`${process.cwd()}/src/smartfoxNotifier.ts`);
+  const logSafeMod: any = await import(`${process.cwd()}/src/utils/logSafe.ts`);
+  const configMod: any = await import(`${process.cwd()}/src/config.ts`);
   const passwords: any = await import(`${process.cwd()}/src/utils/passwords.ts`);
   const cdn: any =await import(`${process.cwd()}/src/services/cdnConfig.ts`);
   const dailies: any = await import(`${process.cwd()}/src/services/dailySchedule.ts`);
@@ -43,8 +47,26 @@ try {
       avatarImages,
       playerData,
       lastLogin,
-      dashboardSessions: dash,
-      dashboardAdmin: dash,
+      getPlayerBySwid: dbm.getPlayerBySwid,
+      getFullPlayerData: dbm.getFullPlayerData,
+      getPlayerProfile: dbm.getPlayerProfile,
+      updatePlayerProfile: dbm.updatePlayerProfile,
+      setPlayerDisplayName: dbm.setPlayerDisplayName,
+      setPlayerEmails: dbm.setPlayerEmails,
+      usernameTakenNoCase: dbm.usernameTakenNoCase,
+      isDisplayNameTaken: dbm.isDisplayNameTaken,
+      setMascotXP: dbm.setMascotXP,
+      getOrCreateQuest: dbm.getOrCreateQuest,
+      updateQuestStatus: dbm.updateQuestStatus,
+      setPlayerRole: dbm.setPlayerRole,
+      isReservedStaffName: staff.isReservedStaffName,
+      isStaffRole: staff.isStaffRole,
+      notifyRoleUpdate: notifier.notifyRoleUpdate,
+      checkName: names.checkName,
+      normalizeEmail: passwordReset.normalizeEmail,
+      isValidEmail: passwordReset.isValidEmail,
+      logSafe: logSafeMod.logSafe,
+      mixClientTokens: configMod.default?.mix?.lobby?.clientTokens ?? [],
       getPlayerPassword: dbm.getPlayerPassword,
       passwords,
       cdn: { get: cdn.getCdnConfig, set: cdn.setCdnConfig, validate: cdn.validateCdnConfigWithReleases, listReleases: cdn.listReleases, importStaged: cdn.importStagedRelease, mergeModes: cdn.mergeModes,

@@ -119,6 +119,8 @@ try {
   check(r.status === 200 && t.includes("All players") && t.includes("PgBob") && t.includes("PgBoss"), "the directory below the online list lists every player");
   check(t.includes("sort=username") && t.includes("Showing 1–4 of 4"), "the directory has sortable headers and a pager");
   check(t.includes(`/players/avatar?swid=${encodeURIComponent(ALICE)}&amp;thumb=1&amp;v=`), "directory rows show the penguin picture");
+  check(t.split(`/players/avatar?swid=${encodeURIComponent(ALICE)}`).length - 1 >= 2, "the online row shows the penguin picture too");
+  check(t.includes("Alpine"), "the online list shows the parsed world (from the room string), not the zone name");
   ({ t } = await text("/players?dq=PgAli"));
   check(t.includes("PgAlice") && !t.includes("PgBob"), "the directory search filters the table");
   ({ t } = await text("/players?status=online"));
@@ -145,6 +147,7 @@ try {
   check(t.includes("Save player changes") && t.includes("?tab=edit"), "the player page opens on the Edit tab");
   ({ r, t } = await text(`${pu(ALICE)}?tab=edit`));
   check(t.includes("Mascot levels") && t.includes("Penguin colour") && t.includes("Only admins can change roles."), "a moderator sees the basic editor, with the role card locked");
+  check(/Online: [^<]+ · Town/.test(t), "the edit summary shows Online: world · room (then version when the session has one)");
   check(!t.includes("Delete account") && !t.includes("Mark completed") && !t.includes("Export data"), "a moderator doesn't see the admin-only cards");
   ({ t } = await text(`${pu(BOSS)}?tab=edit`));
   check(t.includes("You can't edit a player of this rank."), "a moderator can't edit an in-game admin (edit tab)");

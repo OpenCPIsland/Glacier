@@ -118,10 +118,10 @@ function respawnReady(room, path, last, now) {
 router.post('/reward/v1/room', (req, res) => {
     const { swid, username } = req.player;
     const checked = checkResponse('room-reward', req.body, swid, ROOM_REWARD_VALID_MS);
-    if (!checked.ok) {
-        console.log(`[REWARD] ${username} room pickups refused: ${checked.why}`);
-        return res.json({ assets: db.getPlayerAssets(username) });
-    }
+if (!checked.ok) {
+    console.log(`[REWARD] ${username} room pickups refused: ${checked.why} | ct=${req.get('content-type')} | len=${req.get('content-length')} | enc=${req.get('content-encoding')} | te=${req.get('transfer-encoding')}`);
+    return res.json({ assets: db.getPlayerAssets(username) });
+}
     const inRoomRewards: any = checked.data && typeof checked.data === 'object' ? checked.data : {};
     const room = typeof inRoomRewards.room === 'string' ? inRoomRewards.room : '';
     const collected = inRoomRewards.collected && typeof inRoomRewards.collected === 'object' ? inRoomRewards.collected : {};

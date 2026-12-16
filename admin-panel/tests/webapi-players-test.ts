@@ -116,6 +116,9 @@ try {
   check(r.status === 200 && Buffer.from(r.json.pngBase64, "base64").equals(png), "avatar full picture comes back as stored");
   r = await admin("POST", "/players/directory", { q: "WpCarol" }, "players.view");
   check(typeof r.json?.players?.[0]?.avatarThumbVersion === "number", "directory row reports the avatar version once a picture exists");
+  r = await admin("POST", "/players/avatars", { swids: ["{wp-carol}", "{wp-carl}", "{wp-nobody}", "nobraces", 5] }, "players.view");
+  check(r.status === 200 && typeof r.json?.avatars?.["{wp-carol}"]?.image === "number" && typeof r.json?.avatars?.["{wp-carol}"]?.thumb === "number" && !("{wp-carl}" in (r.json?.avatars ?? {})), `avatars batch answers per swid with a picture (${JSON.stringify(r.json)})`);
+  check((await admin("POST", "/players/avatars", { swids: ["{wp-carol}"] }, "dashboard.view")).status === 403, "avatars signed for another action → 403");
 
   // Editor operations (players.edit) and the fallback-login verify route.
   r = await admin("POST", "/player/admin-payload", { swid: "{wp-carol}" }, "players.edit");
@@ -175,6 +178,13 @@ try {
   check((await admin("POST", "/player/import", { swid: "{wp-carol}", content: exported }, "players.edit")).status === 403, "a moderator can't import (the route refuses)");
   r = await admin("POST", "/player/import", { swid: "{wp-carol}", content: exported }, "players.edit", adm);
   check(r.status === 200, `an admin can import the exported data back (${JSON.stringify(r.json)})`);
+
+  // Client versions for the live Home cards (after the import, so the
+  // active session row inserted here can't make Carol "in game" for it).
+  sql("INSERT INTO player_sessions (swid, username, room_name, world, client_version, confirmed, created_at, last_activity) VALUES ('{wp-carol}', (SELECT username FROM player_identity WHERE swid = '{wp-carol}'), 'Town', 'Iceberg', '1.15.0', 1, datetime('now'), datetime('now'))");
+  r = await admin("POST", "/players/versions", { swids: ["{wp-carol}", "{wp-carl}", "{wp-nobody}", "nobraces", 5] }, "players.view");
+  check(r.status === 200 && r.json?.versions?.["{wp-carol}"] === "1.15.0" && !("{wp-carl}" in (r.json?.versions ?? {})) && !("{wp-nobody}" in (r.json?.versions ?? {})), `versions answers per known active swid (${JSON.stringify(r.json)})`);
+  check((await admin("POST", "/players/versions", { swids: ["{wp-carol}"] }, "dashboard.view")).status === 403, "versions signed for another action → 403");
 } finally {
   await api.stop();
 }

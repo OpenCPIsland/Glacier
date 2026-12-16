@@ -16,6 +16,7 @@ import { SWID, playerPath, DOWN, redirect, noPlayer } from "./shared.ts";
 import type { Forms } from "./action-forms.ts";
 import { chatTab } from "./chat.ts";
 import { directorySection, penguin } from "./playerDirectory.ts";
+import { parseRoom } from "../live.ts";
 import { editPlayerTab, playerEditRoutes } from "./playerEdit.ts";
 import { ACTION_OF, type Actions, type Kind } from "../actions.ts";
 
@@ -47,9 +48,29 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
       return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}${body}` });
     }
     const on = await online(ctx);
+    // Penguin pictures for the online rows: one batched web-api call (in
+    // chunks, to stay under the signed listener's body cap) joined by swid.
+    // A failed lookup just leaves the pictures off.
+    const avatars = new Map<string, { image: number | null; thumb: number | null }>();
+    // Client versions come from the web API, not /online (as in live.ts),
+    // in the same chunks. A failed lookup shows "unknown".
+    const versions = new Map<string, string>();
+    if (on?.length) {
+      const swids = [...new Set(on.map((p) => String(p.swid)))];
+      for (let i = 0; i < swids.length; i += 500) {
+        const r = await web(ctx, "POST", "/players/avatars", { swids: swids.slice(i, i + 500) });
+        if (r.ok && r.status === 200 && r.json?.avatars && typeof r.json.avatars === "object") {
+          for (const [swid, v] of Object.entries(r.json.avatars)) avatars.set(swid, v as { image: number | null; thumb: number | null });
+        }
+        const vr = await web(ctx, "POST", "/players/versions", { swids: swids.slice(i, i + 500) });
+        if (vr.ok && vr.status === 200 && vr.json?.versions && typeof vr.json.versions === "object") {
+          for (const [swid, v] of Object.entries(vr.json.versions)) if (typeof v === "string" && v) versions.set(swid, v);
+        }
+      }
+    }
     const rows = on === null ? html`<p class="warn">The game server isn't answering, so the online list is unavailable. Search still works.</p>`
       : on.length === 0 ? html`<p class="muted">Nobody is online.</p>`
-      : html`<table><thead><tr><th>Player</th><th>World</th><th>Room</th><th>Role</th><th>Since</th></tr></thead><tbody>${on.map((p) => html`<tr><td><a href="${playerPath(String(p.swid))}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</td><td>${playerText(p.world)}</td><td>${playerText(p.room)}</td><td>${playerText(p.role)}</td><td>${when(p.connectedAt)}</td></tr>`)}</tbody></table>`;
+      : html`<table><thead><tr><th>Player</th><th>World</th><th>Room</th><th>Role</th><th>Version</th><th>Since</th></tr></thead><tbody>${on.map((p) => { const av = avatars.get(String(p.swid)); const parsed = parseRoom(String(p.room ?? "")); return html`<tr><td><div class="pcell">${penguin({ swid: String(p.swid), avatarImageVersion: av?.image, avatarThumbVersion: av?.thumb })}<a href="${playerPath(String(p.swid))}">${playerText(p.accountName ?? p.swid)}</a>${p.mutedUntil ? html` <span class="muted">muted</span>` : ""}</div></td><td>${playerText(parsed.server || p.world)}</td><td>${playerText(parsed.server ? parsed.name : p.room)}</td><td>${playerText(p.role)}</td><td>${playerText(versions.get(String(p.swid)) ?? "unknown")}</td><td>${when(p.connectedAt)}</td></tr>`; })}</tbody></table>`;
     return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}<h2>Online now</h2>${rows}${await directorySection(clients, ctx)}` });
   }
 

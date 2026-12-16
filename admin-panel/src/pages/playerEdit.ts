@@ -11,6 +11,7 @@ import { htmlResponse, withHeaders, type RouteCtx, type RouteDef } from "../pipe
 import type { Store } from "../store.ts";
 import { html, playerText, visible, type SafeHtml } from "../web.ts";
 import { when } from "./fmt.ts";
+import { parseRoom } from "../live.ts";
 import { page } from "./layout.ts";
 import { SWID, playerPath, DOWN, redirect, noPlayer } from "./shared.ts";
 
@@ -161,8 +162,13 @@ export async function editPlayerTab(clients: Clients, ctx: RouteCtx, swid: strin
   const banner = notice ? html`<p class="banner ok" role="status">${notice}</p>` : html``;
 
   const sess: any = u.session;
-  const where = sess.online ? ([sess.roomName, sess.world].filter(Boolean).join(" · ") || "Online") : "Offline";
-  const badges = html`<span class="pill">${u.identity.role}</span> ${sess.online ? html`<span class="pill ok">Online · ${playerText(where)}</span>` : html`<span class="pill">Offline</span>`}${u.moderation.banned ? html` <span class="pill bad">Banned</span>` : ""}${u.moderation.muted ? html` <span class="pill warn">Muted</span>` : ""}`;
+  // "Online: Glacier · Town · 1.21.1" — world, room, client version. The
+  // world is the server parsed out of the raw "Server:Locale:Room::…"
+  // string (sess.world is just the game zone name, e.g. "ClubPenguin").
+  const parsedRoom = sess.roomName ? parseRoom(String(sess.roomName)) : null;
+  const whereParts = [parsedRoom?.server || sess.world, parsedRoom?.server ? parsedRoom.name : sess.roomName, sess.clientVersion].filter(Boolean);
+  const where = sess.online ? (whereParts.length ? `Online: ${whereParts.join(" · ")}` : "Online") : "Offline";
+  const badges = html`<span class="pill">${u.identity.role}</span> ${sess.online ? html`<span class="pill ok">${playerText(where)}</span>` : html`<span class="pill">Offline</span>`}${u.moderation.banned ? html` <span class="pill bad">Banned</span>` : ""}${u.moderation.muted ? html` <span class="pill warn">Muted</span>` : ""}`;
   const stat = (label: string, value: SafeHtml | string) => html`<div class="gstat"><div class="gnum">${value}</div><div class="glbl">${label}</div></div>`;
   const summary = html`<section class="gcard gwide"><div class="ghead"><div><h2>${playerText(u.identity.displayName)} <span class="muted">@${playerText(u.identity.username)}</span></h2><div class="mono muted">${swid}</div></div><div>${badges}</div></div>
 <div class="gstats">${stat("Coins (read only)", num(u.assets.coins))}${stat("Play time", playtime(u.identity.playtimeSeconds))}${stat("Quests completed", String(u.quests.completed))}${stat("Igloo layouts", String(u.igloo.layoutCount))}${stat("Days old", String(u.profile.daysOld))}${stat("Joined", when(u.identity.createdAt))}${stat("Last login", u.identity.lastLoginAt ? when(u.identity.lastLoginAt) : "Never")}</div></section>`;
