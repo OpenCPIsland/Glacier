@@ -53,7 +53,7 @@ export function loginPage(error?: string, next?: string): SafeHtml {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Panel Login · Iceberg admin</title>
+  <title>Admin Panel Login · Glacier</title>
   <link rel="stylesheet" href="/static/panel.css">
 </head>
 <body class="loginwrap">

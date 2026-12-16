@@ -50,10 +50,10 @@ export function page(opts: { title: string; staff: StaffRow; csrf: string; body:
   return html`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${title} · Iceberg admin</title><link rel="stylesheet" href="/static/panel.css"></head>
+<title>${title} · Glacier</title><link rel="stylesheet" href="/static/panel.css"></head>
 <body>
 <div class="shell">
-<nav class="side" aria-label="Main"><div class="brand">Iceberg <small>admin</small></div>${side}<div class="rule"></div>${sideMore}<div class="who">${staff.email}<br>${staff.role}${loginMode ? html`<form method="post" action="/logout" class="logout"><input type="hidden" name="_csrf" value="${csrf}"><button type="submit" class="link">Sign out</button></form>` : ""}</div></nav>
+<nav class="side" aria-label="Main"><div class="brand">Glacier</div>${side}<div class="rule"></div>${sideMore}<div class="who">${staff.email}<br>${staff.role}${loginMode ? html`<form method="post" action="/logout" class="logout"><input type="hidden" name="_csrf" value="${csrf}"><button type="submit" class="link">Sign out</button></form>` : ""}</div></nav>
 <main>${heading ? html`<h1>${title}</h1>` : ""}${flash ? html`<div class="flash" role="status">${flash}</div>` : ""}${body}</main>
 </div>
 <nav class="tabbar" aria-label="Main">${bar}</nav>

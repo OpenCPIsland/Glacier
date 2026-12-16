@@ -45,7 +45,7 @@ export function cdnTokenRoutes(clients: Clients, store: Store): Record<string, R
         // The panel sends no-store on every page, so this one isn't cached either.
         return page({
           title: "Upload token", staff: ctx.staff, csrf: ctx.csrf,
-          body: html`<p>Upload token <b>${label}</b> created.</p><p><code>${r.json.token}</code></p><p class="warn">Copy this token now. It won't be shown again.</p><p class="muted">Put it in the Unity tools' Iceberg/Server Settings, or in ICEBERG_UPLOAD_TOKEN for tools/cdn-upload.ts. Revoke it on the CDN page if it leaks.</p><p><a href="/cdn">Back to CDN</a></p>`,
+          body: html`<p>Upload token <b>${label}</b> created.</p><p><code>${r.json.token}</code></p><p class="warn">Copy this token now. It won't be shown again.</p><p class="muted">Put it in the Unity tools' Glacier/Server Settings, or in ICEBERG_UPLOAD_TOKEN for tools/cdn-upload.ts. Revoke it on the CDN page if it leaks.</p><p><a href="/cdn">Back to CDN</a></p>`,
         });
       },
     },
