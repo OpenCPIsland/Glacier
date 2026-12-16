@@ -22,6 +22,9 @@ import { ACTION_OF, type Actions, type Kind } from "../actions.ts";
 
 export { playerPath };
 
+// Order of the tabs on a player page. The first one opens by default.
+const TAB_ORDER = ["edit", "reports", "notes", "chat", "history"] as const;
+
 export function playerRoutes(clients: Clients, store: Store, forms: Forms, actions: Actions): { exact: Record<string, RouteDef>; match(method: string, pathname: string): RouteDef | null } {
   const ok = (ctx: RouteCtx, a: string) => can(ctx.staff.role, ctx.staff.extras, a);
   const web = (ctx: RouteCtx, method: "GET" | "POST", path: string, body?: unknown) => clients.callWebApi(ctx.actor, "players.view", method, path, body);
@@ -74,7 +77,9 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
     return page({ title: "Players", staff: ctx.staff, csrf: ctx.csrf, active: "players", body: html`${form}<h2>Online now</h2>${rows}${await directorySection(clients, ctx)}` });
   }
 
-  const TABS = [["edit", "Edit", "players.view"], ["history", "History", "players.view"], ["reports", "Reports", "reports.view"], ["notes", "Notes", "notes.view"], ["chat", "Chat", "chat.view"]] as const;
+  // Label and permission for each tab. To reorder, edit TAB_ORDER at the top.
+  const TAB_INFO = { edit: ["Edit", "players.view"], history: ["History", "players.view"], reports: ["Reports", "reports.view"], notes: ["Notes", "notes.view"], chat: ["Chat", "chat.view"] } as const;
+  const TABS = TAB_ORDER.map((k) => [k, ...TAB_INFO[k]] as const);
 
   async function show(ctx: RouteCtx): Promise<Response | SafeHtml> {
     const swid = decodeURIComponent(ctx.url.pathname.slice("/players/".length));
@@ -87,7 +92,7 @@ export function playerRoutes(clients: Clients, store: Store, forms: Forms, actio
     const live = (await online(ctx))?.find((x) => x.swid === swid) ?? null;
     const tabs = TABS.filter(([, , a]) => ok(ctx, a));
     const want = ctx.url.searchParams.get("tab");
-    const tab = tabs.find(([k]) => k === want)?.[0] ?? "edit";
+    const tab = tabs.find(([k]) => k === want)?.[0] ?? tabs[0]?.[0] ?? "edit";
 
     const base = playerPath(swid);
     const self = ctx.staff.linkedSwid !== null && ctx.staff.linkedSwid.toLowerCase() === swid.toLowerCase();

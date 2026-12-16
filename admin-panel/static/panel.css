@@ -90,6 +90,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 
 /* Player pages */
 .phead { margin-bottom: .6rem; display: flex; align-items: center; gap: 14px; }
+.phead h1 { margin: 0; }
 .pcell { display: flex; align-items: center; gap: .5rem; }
 tr:has(.pcell) > td { vertical-align: middle; }
 .pavatar { flex: none; display: block; width: 36px; height: 36px; border-radius: 10px; border: 2px solid var(--surface); box-sizing: border-box; overflow: hidden; background: #dcebf8 url("avatar-bg.png") center / cover no-repeat; box-shadow: 0 2px 6px rgba(10, 24, 46, 0.12); }
@@ -127,7 +128,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .ghost { background: transparent; color: var(--text); border-color: var(--line); }
 
 /* Reports */
-.reports { list-style: none; padding: 0; margin: 0; }
+.reports { list-style: none; padding: 0; margin-top: 20px; }
 .report { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem 1rem; margin-bottom: .7rem; display: flex; flex-direction: column; gap: .4rem; }
 .filters .on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .filters .sep { width: 1px; background: var(--line); margin: 0 .3rem; }
