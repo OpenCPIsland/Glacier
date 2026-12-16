@@ -233,17 +233,4 @@ are created/written automatically. See `DEPLOY.md` → Updating.
 | Directory shows "The web API isn't answering" | Web-api admin module down/disabled (see above) or wrong `WEBAPI_ADMIN_PORT`. The online list (game server) still works. |
 | Avatar images 404 | No picture stored for that player yet, or the stored thumb/full blob doesn't match the current profile colour. |
 
-## Relation to `admin-panel.bak`
 
-`.bak` embedded the web API in the panel process (direct imports of
-`database.ts`, `routes/dashboard.ts`, services and `smartfoxNotifier`, plus
-a direct handle on `cpi_data.db`) and dispatched the web-api admin routes
-in-process. That made the panel unstartable without a sibling web-api
-checkout and turned every web-api refactor into a panel breakage. The
-current panel imports no web-api/smartfox code (`grep web-api/src
-admin-panel/src` is empty); coupling is only the signed HTTP contracts
-above plus `shared/`. The port kept `.bak`'s behaviour where it was sound
-(editor rules, confirmations, audit-first export, avatar fallback) and
-fixed the parts that weren't: `.bak` never defined `players.edit` (its
-editor routes would have 403'd), waived CSRF in login mode, and made any
-game admin a panel owner on first login.
