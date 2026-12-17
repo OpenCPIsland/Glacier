@@ -1,7 +1,7 @@
 // Fallback (non-Cloudflare) login routes, active only when no
 // CF_ACCESS_TEAM/CF_ACCESS_AUD is configured. The login page and its
 // credential check necessarily run before the pipeline (there is no staff
-// identity yet); everything after sign-in — including POST /logout — goes
+// identity yet); everything after sign-in - including POST /logout - goes
 // through the pipeline like any other route. Credential verification is
 // delegated to the web API's signed /login/verify route; a pre-existing
 // staff row for the username is required before a session is issued.

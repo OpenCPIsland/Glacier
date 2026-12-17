@@ -31,7 +31,7 @@ export function cfcRoutes(clients: Clients, store: Store): Record<string, RouteD
     const rows = d.log.map((r) => r.kind === "reset"
       ? html`<tr class="warn"><td>${when(r.at)}</td><td>Reset by ${r.username}</td><td>−${coins(r.coins)}</td><td>0</td></tr>`
       : html`<tr><td>${when(r.at)}</td><td>${who(r)}</td><td>${coins(r.coins)}</td><td>${coins(r.totalAfter)}</td></tr>`);
-    const top = d.top.map((t) => html`<li>${who(t)} — ${coins(t.coins)}</li>`);
+    const top = d.top.map((t) => html`<li>${who(t)} - ${coins(t.coins)}</li>`);
     const reset = owner
       ? html`<form method="post" action="/cfc/reset" class="inline"><input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="expectTotal" value="${d.total}"><label><input type="checkbox" name="confirm" value="1" required> Clear every player's donations</label> <button>Reset total to 0</button></form>`
       : html``;

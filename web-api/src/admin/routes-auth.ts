@@ -1,6 +1,6 @@
 // Fallback (non-Cloudflare) panel login: is this a game staff account's
 // password? The panel signs this as a moderator for dashboard.view (it has
-// no staff identity yet — loopback + the shared secret are the protections
+// no staff identity yet - loopback + the shared secret are the protections
 // here, same as every other route). Every failure is the same 401 so the
 // response doesn't say which part was wrong. The panel still requires a
 // pre-existing staff row before it issues a session.

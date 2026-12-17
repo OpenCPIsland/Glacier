@@ -83,7 +83,7 @@ export function partiesRoutes(clients: Clients, store: Store): Record<string, Ro
       const phases = v.resolved.windows.filter((x) => x.kind === "phase" && x.partyId === w.partyId && Date.parse(x.start) <= nowMs && nowMs < Date.parse(x.end));
       const names = phases.map((x) => byId.get(w.partyId)?.phases.find((p) => p.id === x.dateId)?.label ?? x.name);
       const isForced = v.schedule.forced?.partyId === w.partyId;
-      return html`<li><a href="/parties/party?id=${w.partyId}"><b>${nameOf(w.partyId)}</b></a> — ${isForced ? html`day ${day}, forced on until turned off` : html`day ${day} of ${total}, last day ${pretty(lastDay(dateOf(w.end)))}`}${names.length ? html` · ${names.join(", ")}` : html``}</li>`;
+      return html`<li><a href="/parties/party?id=${w.partyId}"><b>${nameOf(w.partyId)}</b></a> - ${isForced ? html`day ${day}, forced on until turned off` : html`day ${day} of ${total}, last day ${pretty(lastDay(dateOf(w.end)))}`}${names.length ? html` · ${names.join(", ")}` : html``}</li>`;
     });
     const upcoming = v.resolved.occurrences.filter((o) => !o.skipped && o.kind === "main" && o.start > today).sort((a, b) => a.start.localeCompare(b.start))[0];
     const skipNext = owner && upcoming

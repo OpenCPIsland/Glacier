@@ -20,7 +20,7 @@ without that line runs as plain iceberg.
 The code is public. Nothing here depends on it being secret:
 
 - **Login**, one of two modes: **Cloudflare Access** in front of the panel
-  (via a Cloudflare Tunnel; set `ADMIN_PANEL_HOST=127.0.0.1` there — the
+  (via a Cloudflare Tunnel; set `ADMIN_PANEL_HOST=127.0.0.1` there - the
   panel otherwise binds `0.0.0.0:8090`), whose JWT the panel checks itself
   on every request (signature, issuer, audience, expiry); **or**, when
   `CF_ACCESS_TEAM`/`CF_ACCESS_AUD` are both unset, the fallback
@@ -66,7 +66,7 @@ Pages (each hidden from roles that can't use it, and refused server-side):
   status filter, sorting, paging, penguin avatars; Edit links into the
   editor), search, and a player page opening on the **Edit** tab
   (profile, mascot levels, quests, role, data export/import, password
-  reset, delete — `players.edit`, moderators basic fields only), with
+  reset, delete - `players.edit`, moderators basic fields only), with
   History, Reports, Notes and Chat tabs. Actions: kick, mute, lift mute,
   warn, ban, lift ban. Each needs a reason (1-500 characters, from a
   template chip plus an optional note), shows what will happen, and writes

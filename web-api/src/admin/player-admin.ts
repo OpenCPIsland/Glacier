@@ -4,7 +4,7 @@
 // web-api/src/routes/dashboard.ts (the Glacier game dashboard, since
 // removed); the panel's editor is now their only consumer, so they live
 // with the admin module that serves them. Every function takes the injected
-// deps (see routes.ts WebApiDeps) — the same database helpers and services
+// deps (see routes.ts WebApiDeps) - the same database helpers and services
 // the dashboard used, reached through main.ts instead of direct imports.
 import crypto from "node:crypto";
 import type { WebApiDeps } from "./routes.ts";

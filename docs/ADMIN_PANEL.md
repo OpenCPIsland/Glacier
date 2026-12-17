@@ -26,7 +26,7 @@ browser ──► panel  (:8090, ADMIN_PANEL_HOST bind, default 0.0.0.0)
   listener and reaches the server's own modules through injected deps
   (`main.ts`): `database.ts` helpers, `services/moderation|chatLog|playerData|lastLogin|avatarImages`,
   `utils/passwords`, and the player operations in `src/admin/player-admin.ts`
-  (which need no dashboard module — the former Glacier dashboard's
+  (which need no dashboard module - the former Glacier dashboard's
   `routes/dashboard.ts` is gone and nothing in the admin module imports it).
 - **Game server admin module** (`smartfox-server/src/admin/`): signed listener
   for live-session actions only (`/online`, `/kick`, `/mute/apply|clear`, …).
@@ -79,7 +79,7 @@ pipeline, then the pipeline accepts the session cookie instead of a JWT
    game role to be admin or moderator (`effectiveRole`). All failures return
    the same generic 401.
 3. The panel then requires a **pre-existing staff row** for
-   `username.toLowerCase()` — seeded from `PANEL_OWNERS` (in this mode,
+   `username.toLowerCase()` - seeded from `PANEL_OWNERS` (in this mode,
    list game usernames) or created by an owner on the Staff page. Disabled
    rows are refused; there is no auto-provisioning. The panel role comes
    from the staff row, not the game account.
@@ -100,7 +100,7 @@ on Me only in this mode. Static files (`/static/*`, including fonts and
 ## Player directory
 
 On `/players` below the Online-now list (`src/pages/playerDirectory.ts`,
-via `POST /players/directory` in `web-api/src/admin/routes-players.ts` —
+via `POST /players/directory` in `web-api/src/admin/routes-players.ts` -
 same semantics as the dashboard's `GET /api/dashboard/players`):
 
 - Filters in the query string, independent of the page's `?q=` search:
@@ -110,14 +110,14 @@ same semantics as the dashboard's `GET /api/dashboard/players`):
   coins, play time, role, status pills, joined, last login, Edit link.
 - Avatars: `GET /players/avatar?swid=&thumb=&v=` on the panel calls
   `POST /player/avatar` on the web API, which returns the stored PNG as
-  base64 (thumb under 1024 bytes counts as a placeholder — the full picture
+  base64 (thumb under 1024 bytes counts as a placeholder - the full picture
   is preferred/falls back, as on the dashboard) and the panel serves it as
   `image/png` with version-based caching. The same avatar appears at 72px
   in the player page header (`/player/profile` carries the versions) and in
   the Online-now rows, joined by swid from `POST /players/avatars`
   (batched by the panel; a player with no picture gets no `<img>`). The
   Online-now World/Room cells show the server and room name parsed out of
-  the raw room string — the game server's zone name (`ClubPenguin`) is not
+  the raw room string - the game server's zone name (`ClubPenguin`) is not
   a world.
 
 ## Sessions
@@ -130,7 +130,7 @@ columns. Data comes from `POST /players/sessions`, which runs
 allowlist of columns so session keys never leave the database.
 
 A Mix **session id is stripped server-side for moderator actors** in
-`routes-players.ts` (the panel also only renders it for admin/owner) —
+`routes-players.ts` (the panel also only renders it for admin/owner) -
 hiding it in the UI alone wouldn't be enough since the route itself is
 callable with a moderator-signed request.
 
@@ -138,7 +138,7 @@ callable with a moderator-signed request.
 
 Home's live view (`src/live.ts` poller over SSE) makes **one card per
 room**: room name + headcount as the title, then `Server:`/`Locale:` lines
-parsed from the room name (`Server:Locale:Room::instance;…` — instances of
+parsed from the room name (`Server:Locale:Room::instance;…` - instances of
 the same room merge into one card), plus one `Version:` line per distinct
 client version among the occupants. Versions come from
 `POST /players/versions` (web-api `player_sessions.client_version`, joined
@@ -160,7 +160,7 @@ Notes, Chat). `src/pages/playerEdit.ts` renders it from
 | Save profile/mascots (`POST …/edit`) | `POST /player/edit` → `applyProfileEdits` | `players.edit`; moderators basic fields only (server enforces: no renames, mascot XP or quest completion) |
 | Change role (`POST …/role`) | `POST /player/role` → `changePlayerRole` | admin/owner; self-change, `STAFF_ADMINS` and panel-locked roles refused |
 | Complete/remove quest (`POST …/quest`) | `POST /player/quest` | admin/owner |
-| Export data (`GET …/export`) | `POST /player/export` | admin/owner; audit row written first — no audit row, no export |
+| Export data (`GET …/export`) | `POST /player/export` | admin/owner; audit row written first - no audit row, no export |
 | Import data (`POST …/import`) | `POST /player/import` | admin/owner; type-the-username confirmation, 16 MB cap, player must be offline. The route raises the listener body cap to 18 MB via per-route `maxBody` (`shared/listener.ts`); everything else stays at 64 KB |
 | Set password (`POST …/password`) | `POST /player/password` | admin/owner; 6–128 chars, hash + game/Mix session deletion in one transaction |
 | Delete account (`POST …/delete`) | `POST /player/delete` | admin/owner; confirmation, offline only, never own linked account; moderation records kept |
@@ -170,7 +170,7 @@ username/role locked and no account cards; nobody can edit a player whose
 game role they don't outrank (own linked account excepted). The rules live
 in `web-api/src/admin/player-admin.ts` (`buildDashboardUserPayload`,
 `applyProfileEdits`, `changePlayerRole`, `importIntoPlayer`, `deletePlayer`,
-`removePlayerQuest`, `listCpiSessions`, `listMixSessions`) — formerly the
+`removePlayerQuest`, `listCpiSessions`, `listMixSessions`) - formerly the
 Glacier dashboard's `routes/dashboard.ts`, moved here when that dashboard
 was removed, so these routes are its only consumer now.
 
@@ -182,7 +182,7 @@ both the pipeline and the signed listener check it.
 `src/server.ts` binds `ADMIN_PANEL_HOST` (**default `0.0.0.0`**), which is
 *not* `PANEL_HOST` (the public hostname used for the Cloudflare CSRF origin
 pin). Behind a tunnel that should be `ADMIN_PANEL_HOST=127.0.0.1`. On
-`0.0.0.0` the panel — and its login page — is reachable from anywhere that
+`0.0.0.0` the panel - and its login page - is reachable from anywhere that
 can route to the port; firewall it (e.g. ufw allow-list by source IP) if it
 isn't behind Cloudflare/a proxy.
 
@@ -211,13 +211,13 @@ in `web-api/`.
 `bash admin-panel/deploy-admin.sh` copies `admin-panel/`,
 `web-api/src/admin/` and `smartfox-server/src/admin/` to
 `/opt/iceberg-admin/`. The player operations above (`player-admin.ts`) are
-part of that copy — no web-api core file is needed by the admin module
+part of that copy - no web-api core file is needed by the admin module
 anymore. Core changes still go through the normal iceberg deploy.
 
 Restart order: back up, restart `iceberg-web-api`, then `iceberg-admin`.
 The game server does not need a restart for panel/web-api-only changes
 (shared-file updates there are backward compatible and take effect at its
-next restart — which drops everyone online). No manual DB migrations:
+next restart - which drops everyone online). No manual DB migrations:
 `avatar_images`, `player_identity.last_login_at` and panel staff linking
 are created/written automatically. See `DEPLOY.md` → Updating.
 
@@ -227,7 +227,7 @@ are created/written automatically. See `DEPLOY.md` → Updating.
 |---|---|
 | Panel won't start, lists `ADMIN_PANEL_SECRET`/`PANEL_CSRF_KEY`/`PANEL_OWNERS` missing | Those three are always required; export them or use an env file / systemd `EnvironmentFile`. |
 | `[ADMIN] disabled: ADMIN_PANEL_SECRET missing or short` | The web-api (or game server) process has no secret, or < 64 hex chars, in *its* environment. |
-| `refused GET /online: bad signature` | Panel and that server disagree on `ADMIN_PANEL_SECRET` — or one of them is an older process started before an env change. Align all three files and restart both processes. Compare fingerprints: `grep '^ADMIN_PANEL_SECRET=' <envfile> \| md5sum`. |
+| `refused GET /online: bad signature` | Panel and that server disagree on `ADMIN_PANEL_SECRET` - or one of them is an older process started before an env change. Align all three files and restart both processes. Compare fingerprints: `grep '^ADMIN_PANEL_SECRET=' <envfile> \| md5sum`. |
 | `GET /` bounces to `/login` | Fallback mode is on (no `CF_ACCESS_TEAM`/`CF_ACCESS_AUD`) and there's no session cookie. |
 | Login always says "Invalid username, password, or not an admin." | Deliberately generic: wrong password, unknown user, non-staff game role, no/disabled staff row, or linked to a different account all look the same. Check the `panel.login` audit rows and the web-api log. |
 | Directory shows "The web API isn't answering" | Web-api admin module down/disabled (see above) or wrong `WEBAPI_ADMIN_PORT`. The online list (game server) still works. |

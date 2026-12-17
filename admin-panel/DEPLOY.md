@@ -280,7 +280,7 @@ username/password login instead of Cloudflare Access (setting only one of
 them is a startup error). `ADMIN_PANEL_SECRET` and `PANEL_CSRF_KEY` are
 still required. In this mode `PANEL_OWNERS` lists **game usernames**
 (lowercase), and sign-in additionally requires a game staff account
-(admin/moderator) with a valid password — see
+(admin/moderator) with a valid password - see
 [`../docs/ADMIN_PANEL.md`](../docs/ADMIN_PANEL.md#login-modes) for the full
 flow. The panel binds `ADMIN_PANEL_HOST` (default `0.0.0.0`), so without a
 tunnel/proxy in front, firewall the port (e.g. ufw allow-list by source IP).
@@ -309,7 +309,7 @@ start` and the service runs as plain iceberg; restart it again once the
 copy is done.
 
 The script copies `admin-panel/`, `web-api/src/admin/` and
-`smartfox-server/src/admin/` only — **not** web-api core. The admin module
+`smartfox-server/src/admin/` only - **not** web-api core. The admin module
 is self-contained now (the player operations it needs live in
 `web-api/src/admin/player-admin.ts`, not in core), so a plain script run
 plus restarts covers panel/admin updates; do the normal iceberg web-api

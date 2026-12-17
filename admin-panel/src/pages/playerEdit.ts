@@ -162,7 +162,7 @@ export async function editPlayerTab(clients: Clients, ctx: RouteCtx, swid: strin
   const banner = notice ? html`<p class="banner ok" role="status">${notice}</p>` : html``;
 
   const sess: any = u.session;
-  // "Online: Glacier · Town · 1.21.1" — world, room, client version. The
+  // "Online: Glacier · Town · 1.21.1" - world, room, client version. The
   // world is the server parsed out of the raw "Server:Locale:Room::…"
   // string (sess.world is just the game zone name, e.g. "ClubPenguin").
   const parsedRoom = sess.roomName ? parseRoom(String(sess.roomName)) : null;

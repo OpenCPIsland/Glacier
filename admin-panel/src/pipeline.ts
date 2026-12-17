@@ -110,7 +110,7 @@ export function makePipeline(cfg: PanelConfig, verifier: AccessVerifier, store: 
         const token = form.get("_csrf");
         const tokenStr = typeof token === "string" ? token : null;
         // Fallback mode may be served over http on any host, so the
-        // https://PANEL_HOST origin pin can't apply — but the token is still
+        // https://PANEL_HOST origin pin can't apply - but the token is still
         // required, and a present Origin must name the host actually called.
         const csrfOk = cfg.team
           ? checkCsrf(cfg.csrfKey, staff.email, tokenStr, req.headers.get("origin"), cfg.host)
