@@ -104,8 +104,8 @@ you have to share your changes.
 ## Credits
 Special thanks to the following people who have made Glacier possible:
 
-> [tboskkk](https://github.com/tboskkk)
-
 > [broimluna](https://github.com/broimluna)
 
 > [wednesday2024](https://github.com/wednesday2024)
+
+> [shinonasada9](https://github.com/shinonasada9)
