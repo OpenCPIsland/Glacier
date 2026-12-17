@@ -27,6 +27,7 @@ export function parseCatalog(raw: unknown, packLabels: Set<string>, logLine: (m:
         out.push({
             id: item.id, name: item.name, displayName: item.displayName, kind: item.kind, phases, packs: [...item.packs],
             defaultStart: item.defaultStart, defaultEnd: item.defaultEnd, inRotation: item.inRotation !== false,
+            ...(typeof item.calendar === "boolean" ? { calendar: item.calendar } : {}),
         });
     }
     return out;
@@ -43,6 +44,7 @@ function problem(item: any, packLabels: Set<string>, ids: Set<number>, names: Se
     if (!validMonthDay(item.defaultStart)) return "bad start date";
     if (!validMonthDay(item.defaultEnd)) return "bad end date";
     if (item.inRotation !== undefined && typeof item.inRotation !== "boolean") return "bad inRotation flag";
+    if (item.calendar !== undefined && typeof item.calendar !== "boolean") return "bad calendar flag";
     if (!Array.isArray(item.packs) || item.packs.length > 50) return "bad packs list";
     for (const p of item.packs) {
         if (typeof p !== "string" || !PACK_LABEL.test(p)) return "bad pack label";
@@ -81,7 +83,7 @@ export interface LiveCatalog {
 export function catalogFromCalendar(cal: CalendarEntry[]): CatalogParty[] {
     return cal.map((e) => ({
         id: e.id, name: e.name, displayName: e.name, kind: e.kind, phases: [], packs: [],
-        defaultStart: e.start, defaultEnd: e.end, inRotation: e.calendar,
+        defaultStart: e.start, defaultEnd: e.end, inRotation: e.calendar, calendar: e.calendar,
     }));
 }
 
@@ -130,6 +132,8 @@ export function liveCatalog(): LiveCatalog {
     const vc = versionCatalog(newest);
     if (!vc) return fallback();
     const parties = parseCatalog(vc.rawParties, vc.labels, log);
+    const cal = calendar();
+    for (const p of parties) p.calendar ??= (cal.find((e) => e.name === p.name) ?? cal.find((e) => e.id === p.id))?.calendar ?? true;
     const packStatus: LiveCatalog["packStatus"] = {};
     for (const label of new Set(parties.flatMap((p) => p.packs)))
         packStatus[label] = Object.fromEntries(Object.entries(vc.present).map(([plat, set]) => [plat, set.has(label)]));

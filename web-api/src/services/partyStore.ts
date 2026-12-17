@@ -184,7 +184,7 @@ export function applyChange(change: Change, expectRev: number, actor: string, op
                 if (!validIso(end)) return fail(400, "Bad end date.");
                 if (dayMs(end) <= dayMs(today)) return fail(400, "The end date must be after today.");
                 next.edits = others((e) => e.action === "run");
-                next.edits.push({ partyId: p.id, year: runYear(d, today), action: "run", start: today, end, ...stamp });
+                next.edits.push({ partyId: p.id, year: p.calendar === false ? Number(today.slice(0, 4)) : runYear(d, today), action: "run", start: today, end, ...stamp });
                 guardParty = p; what = `run ${label} now`;
                 break;
             }
@@ -248,6 +248,7 @@ export function applyChange(change: Change, expectRev: number, actor: string, op
             }
             case "default": {
                 if (typeof change.inRotation !== "boolean") return fail(400, "Bad rotation flag.");
+                if (change.inRotation && p.calendar === false) return fail(400, `${label} isn't on the annual calendar, so it has no yearly dates. Run it, schedule it or force it on instead.`);
                 if (!validMonthDay(change.start) || !validMonthDay(change.end)) return fail(400, "Dates must look like 10-24 (month-day).");
                 const d = defaultOf(cur, p);
                 next.defaults[String(p.id)] = { inRotation: change.inRotation, start: change.start, end: change.end, phaseDays: d.phaseDays };

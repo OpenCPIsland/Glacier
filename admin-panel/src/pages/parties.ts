@@ -16,7 +16,7 @@ import { page, errorPage } from "./layout.ts";
 import { redirect } from "./shared.ts";
 
 interface Phase { id: number; name: string; label: string; defaultDay: number }
-interface Party { id: number; name: string; displayName: string; kind: "main" | "side"; phases: Phase[]; packs: string[]; defaultStart: string; defaultEnd: string; inRotation?: boolean }
+interface Party { id: number; name: string; displayName: string; kind: "main" | "side"; phases: Phase[]; packs: string[]; defaultStart: string; defaultEnd: string; inRotation?: boolean; calendar?: boolean }
 interface Occ { phaseDays?: Record<string, number>; partyId: number; year: number; start: string; end: string; source: "default" | "moved" | "run" | "forced"; skipped: boolean; kind: "main" | "side" }
 interface Win { partyId: number; dateId: number; name: string; kind: "party" | "phase"; start: string; end: string }
 interface View {
@@ -49,6 +49,7 @@ const mdPlus = (md: string, n: number) => plusDay(`2024-${md}`, n).slice(5);
 const validMd = (s: string) => MD.test(s) && iso(ms(`2024-${s}`)) === `2024-${s}`;
 const lastDay = (end: string) => plusDay(end, -1);
 const dateOf = (w: string) => w.slice(0, 10);
+const onCalendar = (p: Party | undefined) => p?.calendar !== false;
 
 export function partiesRoutes(clients: Clients, store: Store): Record<string, RouteDef> {
   const load = async (ctx: RouteCtx): Promise<{ ok: true; v: View } | { ok: false; res: Response }> => {
@@ -85,7 +86,7 @@ export function partiesRoutes(clients: Clients, store: Store): Record<string, Ro
       const isForced = v.schedule.forced?.partyId === w.partyId;
       return html`<li><a href="/parties/party?id=${w.partyId}"><b>${nameOf(w.partyId)}</b></a> - ${isForced ? html`day ${day}, forced on until turned off` : html`day ${day} of ${total}, last day ${pretty(lastDay(dateOf(w.end)))}`}${names.length ? html` · ${names.join(", ")}` : html``}</li>`;
     });
-    const upcoming = v.resolved.occurrences.filter((o) => !o.skipped && o.kind === "main" && o.start > today).sort((a, b) => a.start.localeCompare(b.start))[0];
+    const upcoming = v.resolved.occurrences.filter((o) => !o.skipped && o.kind === "main" && o.start > today && onCalendar(byId.get(o.partyId))).sort((a, b) => a.start.localeCompare(b.start))[0];
     const skipNext = owner && upcoming
       ? html`<form method="post" action="/parties/change" class="inline">${hidden(ctx, v, "skip", upcoming.partyId)}<input type="hidden" name="year" value="${upcoming.year}"><button>Skip ${nameOf(upcoming.partyId)} this year</button> <span class="muted">next main party, ${pretty(upcoming.start)}</span></form>`
       : html``;
@@ -108,7 +109,7 @@ export function partiesRoutes(clients: Clients, store: Store): Record<string, Ro
       const o = mine.find((x) => x.end > today) ?? mine.at(-1);
       return o ? o.start.slice(5) : (v.schedule.defaults[String(p.id)]?.start ?? p.defaultStart);
     };
-    const ordered = [...v.catalog.parties].sort((a, b) => startKey(a).localeCompare(startKey(b)) || a.id - b.id);
+    const ordered = v.catalog.parties.filter(onCalendar).sort((a, b) => startKey(a).localeCompare(startKey(b)) || a.id - b.id);
     const rows = ordered.map((p) => {
       const mine = v.resolved.occurrences.filter((o) => o.partyId === p.id);
       if (!mine.length) return html``;
@@ -122,6 +123,23 @@ export function partiesRoutes(clients: Clients, store: Store): Record<string, Ro
       return html`<li class="party ${p.kind === "side" ? "sideparty" : "mainparty"}"><a href="/parties/party?id=${p.id}">${p.displayName}</a><span class="track">${cells}</span><ul class="dates">${tags}</ul></li>`;
     });
     const labels = months.map((m) => html`<i>${m.label}</i>`);
+    const offCal = v.catalog.parties.filter((p) => !onCalendar(p)).sort((a, b) => a.displayName.localeCompare(b.displayName) || a.id - b.id);
+    const offRows = offCal.map((p) => {
+      const isForced = forced?.partyId === p.id;
+      const mine = v.resolved.occurrences.filter((o) => o.partyId === p.id && o.source !== "forced" && !o.skipped && o.end > today).sort((a, b) => a.start.localeCompare(b.start));
+      const live = mine.find((o) => o.start <= today);
+      const next = mine.find((o) => o.start > today);
+      const status = isForced
+        ? html`<span class="pill warn">forced on</span> since ${pretty(forced!.start)}`
+        : live ? html`<span class="pill">running</span> until ${pretty(lastDay(live.end))}${next ? html`, then ${pretty(next.start)} – ${pretty(lastDay(next.end))}` : html``}`
+        : next ? html`scheduled ${pretty(next.start)} – ${pretty(lastDay(next.end))} ${next.year}`
+        : html`<span class="muted">not scheduled</span>`;
+      const ctl = (op: string, label: string) => html`<form method="post" action="/parties/change" class="inline">${hidden(ctx, v, op, op === "unforce" ? undefined : p.id)}<button>${label}</button></form>`;
+      const controls = owner
+        ? html` ${live && !isForced ? ctl("endEarly", "End it today") : ctl("run", "Run now")} ${isForced ? ctl("unforce", "Turn force off") : ctl("force", "Force on")}`
+        : html``;
+      return html`<li><a href="/parties/party?id=${p.id}"><b>${p.displayName}</b></a> <span class="muted">${p.kind === "side" ? "side event" : "main party"}</span> - ${status}${controls}</li>`;
+    });
     const orphans = v.orphans.map((id) => html`<li>Party ${id} is not in the live release; its saved edits are kept.${owner ? html` <form method="post" action="/parties/change" class="inline">${hidden(ctx, v, "deleteOrphan", id)}<button>Delete its edits</button></form>` : html``}</li>`);
     return page({
       title: "Parties", staff: ctx.staff, csrf: ctx.csrf,
@@ -133,6 +151,7 @@ ${forcedLine}
 <p>${skipNext} ${allOff} ${undoForm(ctx, v)}</p>
 ${v.resolved.warnings.length ? html`<ul class="warn">${v.resolved.warnings.map((w) => html`<li>${w}</li>`)}</ul>` : html``}
 <h2>Next 12 months</h2><ul class="timeline"><li class="months"><span></span><span class="track">${labels}</span></li>${rows}</ul>
+${offCal.length ? html`<h2>Not on the calendar</h2><p class="muted">These never get dates on their own. They only run when you run, schedule or force them.</p><ul class="offcalendar">${offRows}</ul>` : html``}
 ${v.orphans.length ? html`<h2>Not in the live release</h2><ul>${orphans}</ul>` : html``}`,
     });
   }
@@ -170,6 +189,8 @@ ${v.orphans.length ? html`<h2>Not in the live release</h2><ul>${orphans}</ul>` :
     const lastIso = (o: Occ) => lastDay(o.end);
     const control = (op: string, label: string, extra: SafeHtml = html``) => html`<form method="post" action="/parties/change" class="inline">${hidden(ctx, v, op, id)}${extra}<button>${label}</button></form>`;
     const year = occ?.year ?? Number(today.slice(0, 4));
+    const yearly = onCalendar(p);
+    const moveYear = !yearly && previewing ? Number(pstart.slice(0, 4)) : year;
     const nameOf = (pid: number) => v.catalog.parties.find((x) => x.id === pid)?.displayName ?? `party ${pid}`;
     const forms = owner ? html`<h3>Change</h3>
 <div class="forms">
@@ -180,11 +201,11 @@ ${isForced
   : html`<form method="post" action="/parties/change" class="inline">${hidden(ctx, v, "force", id)}<button>Force on</button>${missing.length ? html` <button name="runAnyway" value="1">Force on anyway</button>` : html``} <span class="muted">stays on until turned off${forced ? html`; replaces ${nameOf(forced.partyId)}, which is forced on now` : p.kind === "main" ? html`; other main parties wait until then` : html``}</span></form>`}
 ${occ ? control(occ.skipped ? "unskip" : "skip", occ.skipped ? `Un-skip ${year}` : `Skip ${year}`, html`<input type="hidden" name="year" value="${year}">`) : html``}
 </div>
-<h3>Move ${year}</h3>
+<h3>${yearly ? html`Move ${year}` : occ ? html`Reschedule` : html`Schedule`}</h3>
 <form method="get" action="/parties/party" class="inline"><input type="hidden" name="id" value="${id}">First day <input type="date" name="pstart" value="${previewing ? pstart : occ?.start ?? ""}"> last day <input type="date" name="pend" value="${previewing ? pend : occ ? lastIso(occ) : ""}"> <button>Preview</button></form>
-${previewing ? html`<form method="post" action="/parties/change" class="inline">${hidden(ctx, v, "move", id)}<input type="hidden" name="year" value="${year}"><input type="hidden" name="start" value="${pstart}"><input type="hidden" name="end" value="${pend}"><button>Save this move</button></form>` : html``}
-<h3>Yearly default</h3>
-<form method="post" action="/parties/change" class="inline">${hidden(ctx, v, "default", id)}<label><input type="checkbox" name="inRotation" value="1"${def.inRotation ? html` checked` : html``}> runs every year</label> first day <input name="start" value="${def.start}" size="6" placeholder="MM-DD"> last day <input name="end" value="${mdPlus(def.end, -1)}" size="6" placeholder="MM-DD"> <button>Save default</button></form>` : html``;
+${previewing ? html`<form method="post" action="/parties/change" class="inline">${hidden(ctx, v, "move", id)}<input type="hidden" name="year" value="${moveYear}"><input type="hidden" name="start" value="${pstart}"><input type="hidden" name="end" value="${pend}"><button>Save this move</button></form>` : html``}
+${yearly ? html`<h3>Yearly default</h3>
+<form method="post" action="/parties/change" class="inline">${hidden(ctx, v, "default", id)}<label><input type="checkbox" name="inRotation" value="1"${def.inRotation ? html` checked` : html``}> runs every year</label> first day <input name="start" value="${def.start}" size="6" placeholder="MM-DD"> last day <input name="end" value="${mdPlus(def.end, -1)}" size="6" placeholder="MM-DD"> <button>Save default</button></form>` : html``}` : html``;
     const err = error
       ? html`<p class="error">${error.text}</p>${owner && error.text.startsWith("Not on the live release") ? html`<form method="post" action="/parties/change" class="inline">${[...error.f.entries()].filter(([k]) => !["runAnyway", "_csrf"].includes(k)).map(([k, val]) => k === "expectRev" || k === "op" || k === "partyId" || k === "year" || k === "start" || k === "end" || k === "inRotation" ? html`<input type="hidden" name="${k}" value="${String(val)}">` : html``)}<input type="hidden" name="_csrf" value="${ctx.csrf}"><button name="runAnyway" value="1">Run anyway</button></form>` : html``}`
       : html``;
@@ -195,7 +216,7 @@ ${isForced ? html`<p><span class="pill warn">forced on</span> since ${pretty(for
 ${runningNow && occ ? html`<p>Running now: day ${Math.floor((nowMs - ms(occ.start)) / DAY) + 1} of ${Math.round((ms(occ.end) - ms(occ.start)) / DAY)}.</p>` : html``}
 ${occ ? html`<p>${occ.skipped ? html`<span class="pill warn">skipped this year</span> ` : html``}${pretty(occ.start)} – ${pretty(lastIso(occ))} ${occ.year}${occ.source === "moved" ? html` <span class="pill warn">moved</span>` : occ.source === "run" ? html` <span class="pill">run now</span>` : html``}</p>` : html`<p class="muted">Nothing scheduled in the next year.</p>`}
 ${phaseRows.length ? html`<h3>Phases</h3><ul>${phaseRows}</ul>` : html``}
-<p class="muted">Yearly default: ${def.inRotation ? html`${pretty(`2024-${def.start}`)} – ${pretty(`2024-${mdPlus(def.end, -1)}`)}` : html`not in rotation`}.</p>
+${yearly ? html`<p class="muted">Yearly default: ${def.inRotation ? html`${pretty(`2024-${def.start}`)} – ${pretty(`2024-${mdPlus(def.end, -1)}`)}` : html`not in rotation`}.</p>` : html`<p class="muted">Not on the annual calendar: it never gets dates on its own, only when you run it, schedule it or force it on.</p>`}
 <h3>Content</h3>${missing.length ? html`<p class="warn">Not on the live release: upload it on Releases (${missing.join(", ")}).</p>` : html``}
 ${packs.length ? html`<ul>${packs}</ul>` : html`<p class="muted">Needs no content packs.</p>`}
 ${older.length ? html`<p class="muted">Older live client versions without this party: ${older.join(", ")}.</p>` : html``}

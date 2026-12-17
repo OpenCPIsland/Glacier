@@ -2,7 +2,7 @@
 // Pure: no I/O, no clock. All dates are UTC midnights; start inclusive, end exclusive.
 
 export interface CatalogPhase { id: number; name: string; label: string; defaultDay: number }
-export interface CatalogParty { id: number; name: string; displayName: string; kind: "main" | "side"; phases: CatalogPhase[]; packs: string[]; defaultStart: string; defaultEnd: string; inRotation?: boolean }
+export interface CatalogParty { id: number; name: string; displayName: string; kind: "main" | "side"; phases: CatalogPhase[]; packs: string[]; defaultStart: string; defaultEnd: string; inRotation?: boolean; calendar?: boolean }
 export interface PartyDefault { inRotation: boolean; start: string; end: string; phaseDays: Record<string, number> }
 export type PartyDefaults = Record<string, PartyDefault>;
 /** A "move" edit without start/end only changes phaseDays (dates stay the default). */
@@ -42,9 +42,10 @@ export function resolveSchedule(catalog: CatalogParty[], defaults: PartyDefaults
             phaseDays: {},
         };
         const mine = edits.filter((e) => e.partyId === p.id);
+        const yearly = def.inRotation && p.calendar !== false;
         const years = new Set<number>();
         const ny = now.getUTCFullYear();
-        if (def.inRotation) for (let y = ny - 1; y <= ny + 1; y++) years.add(y);
+        if (yearly) for (let y = ny - 1; y <= ny + 1; y++) years.add(y);
         for (const e of mine) years.add(e.year);
         for (const year of [...years].sort()) {
             const e = mine.filter((x) => x.year === year);
@@ -53,7 +54,7 @@ export function resolveSchedule(catalog: CatalogParty[], defaults: PartyDefaults
             const skip = e.some((x) => x.action === "skip");
             let range: { start: string; end: string } | null = null;
             let source: Occurrence["source"] = "default";
-            if (def.inRotation) range = defaultRange(def.start, def.end, year);
+            if (yearly) range = defaultRange(def.start, def.end, year);
             if (move?.start && move.end) { range = { start: move.start, end: move.end }; source = "moved"; }
             if (run?.start && run.end) { range = { start: run.start, end: run.end }; source = "run"; }
             if (!range) continue;
