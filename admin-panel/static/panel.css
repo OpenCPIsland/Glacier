@@ -157,7 +157,7 @@ a.chip { text-decoration: none; }
 form.inline { display: inline-block; margin: .2rem .6rem .2rem 0; }
 .forms { display: flex; flex-wrap: wrap; gap: .4rem; }
 .sideparty { position: sticky; top: 0; align-self: flex-start; padding: 1rem .75rem; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: .15rem; overflow-y: auto; }
-.sideparty .track i.on { background: var(--accent); !important }
+.sideparty .track i.on { background: var(--accent) !important; }
 @media (max-width: 40rem) { .timeline > li { grid-template-columns: 1fr; } .timeline .track { display: none; } }
 
 /* Login (fallback mode) and sign-out */
