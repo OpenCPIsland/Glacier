@@ -134,7 +134,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .filters .sep { width: 1px; background: var(--line); margin: 0 .3rem; }
 a.chip { text-decoration: none; }
 .inline { display: flex; flex-wrap: wrap; gap: .4rem; }
-.inline input { flex: 1; min-width: 10rem; }
+.inline input { flex: 1; }
 
 /* Dailies calendar */
 .cal { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .5rem; }
