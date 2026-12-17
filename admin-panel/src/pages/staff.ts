@@ -44,7 +44,7 @@ function describe(p: Proposed): SafeHtml {
   const game = p.link && p.link.ok ? html`; in-game role of ${playerText(p.link.username)} → <b>${p.after.disabled ? "player" : expectedGameRole({ ...p.before!, ...p.after, isConfigOwner: false } as StaffRow)}</b>` : html``;
   const old = p.oldLink && p.oldLink.ok ? html`; old account ${playerText(p.oldLink.username)} → <b>player</b> and unlocked` : html``;
   switch (p.op) {
-    case "remove": return html`Remove <b>${p.email}</b> from staff (they lose panel access)${p.link && p.link.ok ? html`; game account ${playerText(p.link.username)} → <b>player</b> and unlocked` : html``}.`;
+    case "remove": return html`Remove <b>${p.email}</b> from staff (they lose panel access)${p.link && p.link.ok ? html`; game account ${playerText(p.link.username)} keeps game role <b>${playerText(p.link.role)}</b>, unlocked` : html``}.`;
     case "add":
       return html`Add <b>${p.email}</b> as <b>${p.after.role}</b> (extras: ${p.after.extras.join(", ") || "none"}); link ${linkName(p.link, p.after.linkedSwid)}${game}.`;
     case "update": {
@@ -128,7 +128,9 @@ export function staffRoutes(store: Store, sync: RoleSync, clients: Clients): Rec
     return { op, email, before, after: { role, extras, linkedSwid, disabled }, link, oldLink };
   }
 
-  // The only way to add staff: pick a moderator or admin from the game database.
+  // The only way to add staff: pick from the game admins/moderators in the
+  // player database who are not already in admin.db (removal does not
+  // demote their game role, so removed staff reappear here for re-adding).
   // The account is linked; the panel role comes from the role select (any
   // owner - config or database - may grant owner here). They sign in with
   // their game username and password.
@@ -265,17 +267,23 @@ ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input t
 
         if (op === "remove") {
           const before = p.before!;
-          // Demote before deleting: the row is what lets a failed demotion be retried.
+          // Remove deletes the admin.db row only: the game account keeps
+          // its game role (so it reappears in the Add dropdown, ready to
+          // re-add). Clear any legacy panel lock so its role stays freely
+          // changeable; best-effort - the row goes regardless.
+          let unlocked = false;
           if (before.linkedSwid) {
-            store.setDisabled(ctx.staff.email, p.email, true);
-            const r = await sync.syncRole(ctx.actor, { ...before, linkedSwid: null, disabled: true }, before.linkedSwid);
-            if (!r.ok) return listing(ctx, html`<p class="warn">Not removed yet: ${p.email} is disabled, but their game account couldn't be reset (${r.step}): ${r.detail}. Fix that, then press Remove again.</p>`);
+            const who = await sync.resolve(ctx.actor, before.linkedSwid);
+            if (who.ok) {
+              const u = await clients.callWebApi(ctx.actor, "role.sync", "POST", "/role/unlock", { username: who.username });
+              unlocked = u.ok && u.status === 200;
+            }
           }
           store.removeStaff(p.email);
           appendAudit(store, {
             actor: ctx.staff.email, role: ctx.staff.role, action: "staff.edit", target: p.email,
-            params: { op, before: { role: before.role, extras: before.extras, link: before.linkedSwid, disabled: before.disabled } },
-            reason: null, result: "ok", detail: null,
+            params: { op, before: { role: before.role, extras: before.extras, link: before.linkedSwid, disabled: before.disabled }, unlocked },
+            reason: null, result: "ok", detail: before.linkedSwid && !unlocked ? "game account lock could not be cleared" : null,
           });
           return listing(ctx, html`<p class="muted">Removed.</p>`);
         }
