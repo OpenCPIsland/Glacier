@@ -28,7 +28,8 @@ const confirmAndPost = async (path: string, fields: Record<string, string | stri
   const first = await s.post(path, email, fields);
   const confirmPage = await first.text();
   const rev = confirmPage.match(/name="rev" value="([^"]*)"/)?.[1] ?? "";
-  const second = await s.post(path, email, { ...fields, rev, confirm: "1" });
+  let second = await s.post(path, email, { ...fields, rev, confirm: "1" });
+  if (second.status === 303) second = await s.get(second.headers.get("location")!, email);
   return { first, second, text: await second.text() };
 };
 const inDropdown = (page: string) => page.includes(`<option value="{readd}">`);
@@ -46,7 +47,7 @@ try {
 
   // Add via the dropdown value (swid) as moderator.
   let r = await s.post("/staff/add", "boss@x.com", { link: "{readd}", role: "moderator" });
-  check(r.status === 200 && store.getStaff(key)?.role === "moderator" && store.getStaff(key)?.linkedSwid === "{readd}", `added from the dropdown (${r.status})`);
+  check(r.status === 303 && store.getStaff(key)?.role === "moderator" && store.getStaff(key)?.linkedSwid === "{readd}", `added from the dropdown, redirecting to /staff (${r.status} -> ${r.headers.get("location")})`);
   check((await roleOf("{readd}")) === "moderator", "add sync set the game role to moderator");
 
   // Synced roles are not locked: in-game set-role works both ways.
@@ -67,7 +68,7 @@ try {
   page = await staffPage();
   check(inDropdown(page), "removed person reappears in the dropdown");
   r = await s.post("/staff/add", "boss@x.com", { link: "{readd}", role: "owner" });
-  check(r.status === 200 && store.getStaff(key)?.role === "owner" && store.getStaff(key)?.linkedSwid === "{readd}", `re-added from the dropdown as owner (${r.status})`);
+  check(r.status === 303 && store.getStaff(key)?.role === "owner" && store.getStaff(key)?.linkedSwid === "{readd}", `re-added from the dropdown as owner (${r.status} -> ${r.headers.get("location")})`);
   check((await roleOf("{readd}")) === "admin", "re-add sync set the game role to admin (owner maps to game admin)");
   check((await setGameRole(name, "moderator")).ok, "re-added owner account is not locked either");
 } finally {

@@ -11,6 +11,7 @@ import { expectedGameRole, type RoleSync, type Resolved } from "../role-sync.ts"
 import { normEmail, type Store, type StaffRow } from "../store.ts";
 import { html, playerText, type SafeHtml } from "../web.ts";
 import { page, errorPage } from "./layout.ts";
+import { redirect } from "./shared.ts";
 
 const ROLES: Role[] = ["moderator", "admin", "owner"];
 // Extras a staff row may be granted: never an owner-minimum action.
@@ -147,6 +148,15 @@ export function staffRoutes(store: Store, sync: RoleSync, clients: Clients): Rec
   }
 
   async function listing(ctx: RouteCtx, banner?: SafeHtml): Promise<SafeHtml> {
+    // Post/Redirect/Get: mutations 303 here with a done/msg code (see
+    // change()); render that outcome as the banner.
+    if (!banner) {
+      const q = ctx.url.searchParams;
+      if (q.get("msg") === "removed") banner = html`<p class="muted">Removed.</p>`;
+      else if (q.get("done") === "saved") banner = html`<p class="muted">Saved.</p>`;
+      else if (q.get("done") === "synced") banner = html`<p class="muted">Saved and synced to the game.</p>`;
+      else if (q.get("done") === "warn") banner = html`<p class="warn">Saved, but the game account is out of sync (${q.get("step") ?? "?"}): ${q.get("detail") ?? ""}</p>`;
+    }
     const owner = ctx.staff.role === "owner";
     const rows = store.listStaff();
     const resolved = await Promise.all(
@@ -285,7 +295,7 @@ ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input t
             params: { op, before: { role: before.role, extras: before.extras, link: before.linkedSwid, disabled: before.disabled }, unlocked },
             reason: null, result: "ok", detail: before.linkedSwid && !unlocked ? "game account lock could not be cleared" : null,
           });
-          return listing(ctx, html`<p class="muted">Removed.</p>`);
+          return redirect("/staff?msg=removed");
         }
 
         if (op !== "sync") {
@@ -300,12 +310,12 @@ ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input t
         }
         const row = store.getStaff(p.email)!;
         const needsSync = row.linkedSwid || (p.before?.linkedSwid && p.before.linkedSwid !== row.linkedSwid);
-        let banner = html`<p class="muted">Saved.</p>`;
+        let dest = "/staff?done=saved";
         if (needsSync && !(op === "add" && p.link?.ok && p.link.configAdmin)) {
           const r = await sync.syncRole(ctx.actor, row, p.before?.linkedSwid ?? null);
-          banner = r.ok ? html`<p class="muted">Saved and synced to the game.</p>` : html`<p class="warn">Saved, but the game account is out of sync (${r.step}): ${r.detail}</p>`;
+          dest = r.ok ? "/staff?done=synced" : "/staff?" + new URLSearchParams({ done: "warn", step: r.step, detail: r.detail });
         }
-        return listing(ctx, banner);
+        return redirect(dest);
       },
     };
   }

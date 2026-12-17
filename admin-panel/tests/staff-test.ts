@@ -26,7 +26,8 @@ const confirmAndPost = async (path: string, fields: Record<string, string | stri
   const first = await s.post(path, email, fields);
   const confirmPage = await first.text();
   const rev = confirmPage.match(/name="rev" value="([^"]*)"/)?.[1] ?? "";
-  const second = await s.post(path, email, { ...fields, rev, confirm: "1" });
+  let second = await s.post(path, email, { ...fields, rev, confirm: "1" });
+  if (second.status === 303) second = await s.get(second.headers.get("location")!, email);
   return { first, confirmPage, second, text: await second.text() };
 };
 const lastAudit = (action: string) => queryAudit(store, { action, limit: 1 })[0];
@@ -50,7 +51,7 @@ try {
   // the Add dropdown; add saves immediately, with no confirm step).
   await inGameSetRole(carol, "moderator");
   let c = await confirmAndPost("/staff/add", { email: "Mod@X.com", role: "moderator", link: carol.toLowerCase() });
-  check(c.first.status === 200 && store.getStaff(modKey)?.linkedSwid === "{carol}" && store.getStaff(modKey)?.role === "moderator", `add saves the row with the resolved link and chosen role (${c.first.status})`);
+  check(c.first.status === 303 && store.getStaff(modKey)?.linkedSwid === "{carol}" && store.getStaff(modKey)?.role === "moderator", `add saves the row with the resolved link and chosen role, redirecting to /staff (${c.first.status})`);
   check(await roleOf("{carol}") === "moderator", "Carol's in-game role is moderator");
   check((await inGameSetRole(carol, "admin")).ok && (await roleOf("{carol}")) === "admin" && (await inGameSetRole(carol, "moderator")).ok && (await roleOf("{carol}")) === "moderator", "Carol is not locked: in-game set-role works both ways");
   check(lastAudit("role.sync")?.result === "ok", "role sync audited ok");
