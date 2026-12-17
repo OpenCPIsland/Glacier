@@ -119,7 +119,7 @@ export function partiesRoutes(clients: Clients, store: Store): Record<string, Ro
         return html`<i class="${cls}" title="${m.label}"></i>`;
       });
       const tags = mine.map((o) => o.source === "forced" ? html`<li>${pretty(o.start)} onward <span class="pill warn">forced on</span></li>` : html`<li>${pretty(o.start)} – ${pretty(lastDay(o.end))} ${o.year}${o.skipped ? html` <span class="pill warn">skipped this year</span>` : o.source === "moved" ? html` <span class="pill warn">moved</span>` : o.source === "run" ? html` <span class="pill">run now</span>` : html``}</li>`);
-      return html`<li class="party ${p.kind === "side" ? "side" : "main"}"><a href="/parties/party?id=${p.id}">${p.displayName}</a><span class="track">${cells}</span><ul class="dates">${tags}</ul></li>`;
+      return html`<li class="party ${p.kind === "side" ? "sideparty" : "mainparty"}"><a href="/parties/party?id=${p.id}">${p.displayName}</a><span class="track">${cells}</span><ul class="dates">${tags}</ul></li>`;
     });
     const labels = months.map((m) => html`<i>${m.label}</i>`);
     const orphans = v.orphans.map((id) => html`<li>Party ${id} is not in the live release; its saved edits are kept.${owner ? html` <form method="post" action="/parties/change" class="inline">${hidden(ctx, v, "deleteOrphan", id)}<button>Delete its edits</button></form>` : html``}</li>`);
