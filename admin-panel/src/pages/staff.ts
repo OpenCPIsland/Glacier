@@ -92,7 +92,10 @@ export function staffRoutes(store: Store, sync: RoleSync, clients: Clients): Rec
 
     if (op === "add" || op === "update") {
       const picked = op === "add" ? await resolveLink(ctx.actor, String(f.get("link") ?? "")) : null;
-      const r = picked && picked.ok ? picked.role : String(f.get("role") ?? "");
+      const submitted = String(f.get("role") ?? "");
+      // Add may pick a panel role explicitly (incl. owner); without one it
+      // inherits the game account's role, as before.
+      const r = isRole(submitted) ? submitted : picked && picked.ok ? picked.role : submitted;
       if (!isRole(r)) refuse("Pick a role.");
       role = r as Role;
       extras = [...new Set(f.getAll("extras").map(String))].sort();
@@ -126,7 +129,8 @@ export function staffRoutes(store: Store, sync: RoleSync, clients: Clients): Rec
   }
 
   // The only way to add staff: pick a moderator or admin from the game database.
-  // The account is linked and the panel role taken from it; they sign in with
+  // The account is linked; the panel role comes from the role select (any
+  // owner - config or database - may grant owner here). They sign in with
   // their game username and password.
   async function addPicker(ctx: RouteCtx, rows: StaffRow[], tokens: SafeHtml): Promise<SafeHtml> {
     const heading = html`<h2>Add staff</h2>`;
@@ -136,7 +140,8 @@ export function staffRoutes(store: Store, sync: RoleSync, clients: Clients): Rec
     const free = (r.json.players as { swid: string; username: string; role: string }[]).filter((p) => !taken.has(String(p.swid).toLowerCase()) && !taken.has(normEmail(p.username)));
     if (!free.length) return html`${heading}<p class="muted">Every game admin and moderator is already staff.</p>`;
     const group = (role: string, label: string) => html`<optgroup label="${label}">${free.filter((p) => p.role === role).map((p) => html`<option value="${p.swid}">${playerText(p.username)}</option>`)}</optgroup>`;
-    return html`${heading}<form method="post" action="/staff/add">${tokens}<select name="link" aria-label="Game account" required><option value="">Choose…</option>${group("admin", "Admins")}${group("moderator", "Moderators")}</select> <button>Add</button></form>`;
+    const roleOptions = ROLES.map((r) => html`<option value="${r}"${r === "admin" ? html` selected` : html``}>${r}</option>`);
+    return html`${heading}<form method="post" action="/staff/add">${tokens}<select name="link" aria-label="Game account" required><option value="">Choose…</option>${group("admin", "Admins")}${group("moderator", "Moderators")}</select> <select name="role" aria-label="Panel role">${roleOptions}</select> <button>Add</button></form>`;
   }
 
   async function listing(ctx: RouteCtx, banner?: SafeHtml): Promise<SafeHtml> {

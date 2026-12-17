@@ -153,7 +153,7 @@ a.chip { text-decoration: none; }
 .timeline .party > a:hover { background: var(--surface-2); }
 .timeline .track i.on.moved { background: #c80; }
 .timeline .track i.on.skipped { background: repeating-linear-gradient(45deg, #999, #999 3px, #ccc 3px, #ccc 6px); }
-.timeline .dates { grid-column: 1 / -1; margin: 0; padding-left: 1rem; font-size: .8rem; }
+.timeline .dates {grid-column: 1 / -1;margin: 0;padding-left: 1.5rem;font-size: .8rem;}
 form.inline { display: inline-block; margin: .2rem .6rem .2rem 0; }
 .forms { display: flex; flex-wrap: wrap; gap: .4rem; }
 .sideparty { position: sticky; top: 0; align-self: flex-start; padding: 1rem .75rem; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: .15rem; overflow-y: auto; }

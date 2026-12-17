@@ -116,6 +116,16 @@ try {
   check(r.status === 400 && store.getStaff("own2@x.com")?.role === "owner", "an owner can't demote themselves");
   r = await s.post("/staff/update", "own2@x.com", { email: "boss@x.com", role: "admin", link: "", confirm: "1" });
   check(r.status === 400 && store.getStaff("boss@x.com")?.role === "owner", "a PANEL_OWNERS row can't be demoted");
+
+  // A database owner (not in PANEL_OWNERS) can grant owner too, both by
+  // adding staff directly as owner and by updating an existing row.
+  await createPlayer(api.base, api.dbPath, "{erin2}", "Erin2");
+  const erin2 = usernameOf("{erin2}");
+  await inGameSetRole(erin2, "admin");
+  await confirmAndPost("/staff/add", { role: "owner", link: erin2 }, "own2@x.com");
+  check(store.getStaff(erin2.toLowerCase())?.role === "owner" && store.getStaff(erin2.toLowerCase())?.linkedSwid === "{erin2}", "a DB owner can add staff directly as owner");
+  await confirmAndPost("/staff/update", { email: root.toLowerCase(), role: "owner", link: root }, "own2@x.com");
+  check(store.getStaff(root.toLowerCase())?.role === "owner", "a DB owner can promote existing staff to owner");
   r = await s.post("/staff/add", "boss@x.com", { email: "x2@x.com", role: "admin", extras: ["staff.edit"], link: "", confirm: "1" });
   check(r.status === 400 && store.getStaff("x2@x.com") === null, "extras can't include owner-only actions");
 

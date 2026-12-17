@@ -1,6 +1,6 @@
 // The admin panel service. Binds 127.0.0.1 only; cloudflared publishes it
 // behind Cloudflare Access. See README.md / DEPLOY.md.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { loadConfig } from "./config.ts";
 import { AccessVerifier } from "./access-jwt.ts";
@@ -96,7 +96,8 @@ const routes: Record<string, RouteDef> = {
   "GET /static/app.js": staticFile("app.js", "text/javascript; charset=utf-8"),
   "GET /static/panel.css": staticFile("panel.css", "text/css; charset=utf-8"),
   "GET /static/avatar-bg.png": staticFile("avatar-bg.png", "image/png"),
-  "GET /static/favicon.png": staticFile("favicon.png", "image/png"),
+  // favicon.png is optional artwork; never let its absence stop the panel starting.
+  "GET /static/favicon.png": staticFile(existsSync(resolve(STATIC_DIR, "favicon.png")) ? "favicon.png" : "avatar-bg.png", "image/png"),
 
 };
 // Sign-out exists only in fallback login mode (Cloudflare Access owns its

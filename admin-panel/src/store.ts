@@ -75,7 +75,9 @@ export function openStore(path: string, owners: string[]): Store {
   db.exec(SCHEMA);
   createTemplates(db);
   // Rows saved while their email was in PANEL_OWNERS are marked, so taking
-  // the email out of PANEL_OWNERS also takes the access away.
+  // the email out of PANEL_OWNERS also takes the access away. A later save
+  // while they are no longer in PANEL_OWNERS clears the mark, so an owner
+  // promoted through the Staff page is an ordinary (enabled) DB owner.
   if (!(db.query("SELECT name FROM pragma_table_info('staff')").all() as { name: string }[]).some((c) => c.name === "config_owner")) {
     db.exec("ALTER TABLE staff ADD COLUMN config_owner INTEGER NOT NULL DEFAULT 0");
   }
@@ -125,7 +127,7 @@ export function openStore(path: string, owners: string[]): Store {
                 VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)
                 ON CONFLICT(email) DO UPDATE SET role = excluded.role, extras = excluded.extras,
                   linked_swid = excluded.linked_swid, updated_at = excluded.updated_at,
-                  config_owner = MAX(config_owner, excluded.config_owner)`)
+                  config_owner = excluded.config_owner`)
         .run(email, row.role, JSON.stringify([...new Set(row.extras)].sort()), row.linkedSwid, normEmail(by), now, now, ownerSet.has(email) ? 1 : 0);
     },
     removeStaff(email) {
