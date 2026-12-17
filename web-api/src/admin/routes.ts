@@ -6,6 +6,7 @@ import { startSignedListener, badRequest as bad, type Reply, type Route } from "
 import { cdnRoutes, type CdnStore } from "./routes-cdn.ts";
 import { dailiesRoutes, type DailiesStore } from "./routes-dailies.ts";
 import { partiesRoutes, type PartiesStore } from "./routes-parties.ts";
+import { cfcRoutes, type CfcStore } from "./routes-cfc.ts";
 import { lockedSetRole, unlockRole, type GameRole } from "./role-lock.ts";
 import type { Actor } from "../../../admin-panel/shared/signing.ts";
 import { authRoutes } from "./routes-auth.ts";
@@ -61,6 +62,7 @@ export interface WebApiDeps {
   cdn: CdnStore;
   dailies: DailiesStore;
   parties: PartiesStore;
+  cfc: CfcStore;
 }
 
 export type Handler = (body: any, deps: WebApiDeps, actor: Actor) => Reply | Promise<Reply>;
@@ -118,6 +120,6 @@ export function startAdminListener(secret: string, port: number, deps: WebApiDep
   const bound: Record<string, Route> = {};
   const routes: RouteTable = { ...roleRoutes, ...authRoutes, ...playerRoutes, ...moderationRoutes, ...reportRoutes, ...chatRoutes };
   for (const [path, r] of Object.entries(routes)) bound[path] = { method: r.method, action: r.action, ...(r.maxBody ? { maxBody: r.maxBody } : {}), run: (body, actor) => r.run(body, deps, actor) };
-  Object.assign(bound, cdnRoutes(deps.cdn), dailiesRoutes(deps.dailies), partiesRoutes(deps.parties));
+  Object.assign(bound, cdnRoutes(deps.cdn), dailiesRoutes(deps.dailies), partiesRoutes(deps.parties), cfcRoutes(deps.cfc));
   return startSignedListener("web-api", secret, port, bound);
 }

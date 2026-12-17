@@ -67,14 +67,16 @@
     "name": "rdma",
     "start": "04-08",
     "end": "05-01",
-    "calendar": true
+    "calendar": true,
+    "kind": "side"
   },
   {
     "id": 29,
     "name": "worldpenguinday2017",
     "start": "04-08",
     "end": "04-19",
-    "calendar": true
+    "calendar": true,
+    "kind": "side"
   },
   {
     "id": 30,
@@ -144,7 +146,8 @@
     "name": "wpd2017week2",
     "start": "04-19",
     "end": "05-01",
-    "calendar": true
+    "calendar": true,
+    "kind": "side"
   },
   {
     "id": 50,
@@ -179,7 +182,8 @@
     "name": "minifireworks",
     "start": "07-03",
     "end": "07-06",
-    "calendar": true
+    "calendar": true,
+    "kind": "side"
   },
   {
     "id": 55,

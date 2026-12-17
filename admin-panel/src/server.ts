@@ -31,6 +31,7 @@ import { cdnRoutes } from "./pages/cdn.ts";
 import { cdnServerRoutes } from "./pages/cdn-server.ts";
 import { dailiesRoutes } from "./pages/dailies.ts";
 import { partiesRoutes } from "./pages/parties.ts";
+import { cfcRoutes } from "./pages/cfc.ts";
 
 let cfg;
 try {
@@ -112,7 +113,7 @@ const players = playerRoutes(clients, store, makeForms(clients, store, actions),
 const reports = reportRoutes(clients, store, actions);
 const filter = filterRoutes(clients, store), templates = templateRoutes(store);
 const chat = chatRoutes(clients, store);
-Object.assign(routes, players.exact, reports.exact, filter.exact, chat.exact, templates.exact, directorySessionsRoutes(clients), staffRoutes(store, roleSync, clients), auditRoutes(store), cdnRoutes(clients, store, { dir: cfg.uploadDir, maxBytes: cfg.uploadMaxBytes }), cdnServerRoutes(clients, store), dailiesRoutes(clients, store), partiesRoutes(clients, store));
+Object.assign(routes, players.exact, reports.exact, filter.exact, chat.exact, templates.exact, directorySessionsRoutes(clients), staffRoutes(store, roleSync, clients), auditRoutes(store), cdnRoutes(clients, store, { dir: cfg.uploadDir, maxBytes: cfg.uploadMaxBytes }), cdnServerRoutes(clients, store), dailiesRoutes(clients, store), partiesRoutes(clients, store), cfcRoutes(clients, store));
 
 // Disabled staff (incl. emails taken out of PANEL_OWNERS) lose their game
 // role too: now, and every 10 minutes in case a server was down.
@@ -156,4 +157,4 @@ const server = Bun.serve({
     return res;
   },
 });
-console.log(`[PANEL] admin panel on http://${bindHost}:${server.port} for https://${cfg.host}`);
+console.log(`[PANEL] admin panel on http://${bindHost}:${server.port} for https://${cfg.host}`);

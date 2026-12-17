@@ -74,6 +74,7 @@ try {
         tokens: { create: tokens.createToken, revoke: tokens.revokeToken, list: tokens.listTokens, uploads: tokens.recentUploads } },
       dailies: { get: dailies.getDailySchedule, setDay: dailies.setDailyDay, validate: dailies.validateDailySchedule, pool: dailies.taskPool },
       parties: { view: () => partyStore.currentView(), change: partyStore.applyChange },
+      cfc: { summary: dbm.getCFCSummary, log: dbm.getCFCLog, reset: dbm.clearCFCDonations, findUsernameNoCase: dbm.findUsernameNoCase },
     });
   }
 } catch (err) {

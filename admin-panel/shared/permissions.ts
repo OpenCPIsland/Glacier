@@ -34,6 +34,9 @@ export const ACTIONS: Record<string, ActionDef> = Object.freeze(Object.assign(Ob
   // Party schedule: when each party and its phases run (server-owned timing).
   def("parties.view", "admin"),
   def("parties.edit", "owner", true),
+  // Coins For Change: the donation total and its log; a reset clears every player's contribution.
+  def("cfc.view", "admin"),
+  def("cfc.reset", "owner", true),
   // Moderation (sub-project 2a). The listeners check these again and
   // also apply the rank rule (shared/rank.ts).
   def("players.view", "moderator"),

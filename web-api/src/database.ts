@@ -257,7 +257,16 @@ function initializeDatabase() {
         CREATE TABLE IF NOT EXISTS cfc_donations (
             username TEXT PRIMARY KEY,
             coins INTEGER NOT NULL DEFAULT 0
-        )
+        );
+        CREATE TABLE IF NOT EXISTS cfc_donation_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL DEFAULT 'donation',
+            username TEXT NOT NULL,
+            coins INTEGER NOT NULL,
+            total_after INTEGER NOT NULL,
+            at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_cfc_donation_log_username ON cfc_donation_log(username);
     `);
 
     // Daily task progress
@@ -1749,8 +1758,11 @@ function getCFCContribution(username) {
 }
 
 function addCFCContribution(username, coins) {
-    db.prepare('INSERT INTO cfc_donations (username, coins) VALUES (?, ?) ON CONFLICT(username) DO UPDATE SET coins = coins + excluded.coins').run(username, coins);
-    return getCFCContribution(username);
+    return db.transaction(() => {
+        db.prepare('INSERT INTO cfc_donations (username, coins) VALUES (?, ?) ON CONFLICT(username) DO UPDATE SET coins = coins + excluded.coins').run(username, coins);
+        db.prepare("INSERT INTO cfc_donation_log (kind, username, coins, total_after) VALUES ('donation', ?, ?, ?)").run(username, coins, getCFCTotal());
+        return getCFCContribution(username);
+    })();
 }
 
 function getCFCTotal() {
@@ -1758,12 +1770,31 @@ function getCFCTotal() {
     return row?.total ?? 0;
 }
 
-function clearCFCDonations() {
+function clearCFCDonations(by = 'server') {
     return db.transaction(() => {
         const total = getCFCTotal();
         db.prepare('DELETE FROM cfc_donations').run();
+        db.prepare("INSERT INTO cfc_donation_log (kind, username, coins, total_after) VALUES ('reset', ?, ?, 0)").run(String(by), total);
         return total;
     })();
+}
+
+function getCFCSummary() {
+    const row = db.prepare('SELECT COALESCE(SUM(coins), 0) AS total, COUNT(*) AS donors FROM cfc_donations WHERE coins > 0').get();
+    const reset = db.prepare("SELECT username, coins, at FROM cfc_donation_log WHERE kind = 'reset' ORDER BY id DESC LIMIT 1").get();
+    const top = db.prepare(`SELECT d.username, d.coins, i.swid, i.display_name AS displayName FROM cfc_donations d
+        LEFT JOIN player_identity i ON i.username = d.username WHERE d.coins > 0 ORDER BY d.coins DESC, d.username LIMIT 10`).all();
+    return { total: row?.total ?? 0, donors: row?.donors ?? 0, lastReset: reset ?? null, top };
+}
+
+function getCFCLog(page = 0, pageSize = 50, username = null) {
+    const where = username ? 'WHERE l.username = ?' : '';
+    const args = username ? [username] : [];
+    const count = db.prepare(`SELECT COUNT(*) AS n FROM cfc_donation_log l ${where}`).get(...args)?.n ?? 0;
+    const rows = db.prepare(`SELECT l.id, l.kind, l.username, l.coins, l.total_after AS totalAfter, l.at, i.swid, i.display_name AS displayName
+        FROM cfc_donation_log l LEFT JOIN player_identity i ON i.username = l.username ${where}
+        ORDER BY l.id DESC LIMIT ? OFFSET ?`).all(...args, pageSize, page * pageSize);
+    return { count, rows };
 }
 
 // ========== MASCOT XP OPERATIONS ==========
@@ -3566,6 +3597,8 @@ export {
     addCFCContribution,
     getCFCTotal,
     clearCFCDonations,
+    getCFCSummary,
+    getCFCLog,
     hasEmotePack,
     
     // Mascot XP

@@ -33,6 +33,7 @@ export const MORE_LINKS: { href: string; label: string; action: string }[] = [
   { href: "/cdn-server", label: "CDN server", action: "cdn.view" },
   { href: "/parties", label: "Parties", action: "parties.view" },
   { href: "/dailies", label: "Dailies", action: "dailies.view" },
+  { href: "/cfc", label: "Coins For Change", action: "cfc.view" },
   { href: "/audit", label: "Audit log", action: "audit.view" },
   { href: "/me", label: "Me", action: "dashboard.view" },
 ];
@@ -65,4 +66,4 @@ export function page(opts: { title: string; staff: StaffRow; csrf: string; body:
 export function errorPage(status: number, message: string): SafeHtml {
   return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${status}</title><link rel="stylesheet" href="/static/panel.css"></head>
 <body><div class="shell"><main><h1>${status}</h1><p>${message}</p></main></div></body></html>`;
-}
+}
