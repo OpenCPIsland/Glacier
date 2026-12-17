@@ -55,7 +55,7 @@ main { flex: 1; min-width: 0; padding: 1.4rem 1.6rem 2rem; max-width: 92rem; }
 .menu a { display: block; padding: .8rem 1rem; text-decoration: none; }
 
 table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { font-size: .8rem; font-weight: 500; color: var(--muted); background: var(--surface-2); }
 tr:last-child td { border-bottom: 0; }
 .muted { color: var(--muted); }
@@ -207,6 +207,7 @@ form.inline { display: inline-block; margin: .2rem .6rem .2rem 0; }
 .gedit progress { accent-color: var(--accent); }
 .gedit .gstat time { font: inherit; }
 .gedit .gbar { position: sticky; bottom: .75rem; z-index: 2; box-shadow: 0 4px 16px rgb(0 0 0 / .18); }
+.stafftable a { white-space: nowrap; }
 @media (max-width: 1000px) { .gedit { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) { .gedit .gbar { bottom: calc(var(--bar) + .5rem); } }
 button.danger { background: var(--err-line); border-color: var(--err-line); color: var(--surface); }

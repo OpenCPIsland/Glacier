@@ -142,7 +142,64 @@ export function staffRoutes(store: Store, sync: RoleSync, clients: Clients): Rec
   async function listing(ctx: RouteCtx, banner?: SafeHtml): Promise<SafeHtml> {
     const owner = ctx.staff.role === "owner";
     const rows = store.listStaff();
-    const resolved = await Promise.all(rows.map((r) => (r.linkedSwid ? sync.resolve(ctx.actor, r.linkedSwid) : Promise.resolve(null))));
+    const resolved = await Promise.all(
+      rows.map((r) => (r.linkedSwid ? sync.resolve(ctx.actor, r.linkedSwid) : Promise.resolve(null)))
+    );
+
+    type SortKey = "username" | "role" | "extras" | "account" | "inGame" | "sync";
+    const sortParam = ctx.url.searchParams.get("sort") ?? "username";
+    const sortKey: SortKey = ["username", "role", "extras", "account", "inGame", "sync"].includes(sortParam)
+      ? (sortParam as SortKey)
+      : "username";
+    const sortDir: "asc" | "desc" = ctx.url.searchParams.get("dir") === "desc" ? "desc" : "asc";
+
+    const entries = rows.map((r, i) => {
+      const res = resolved[i];
+      let state: SafeHtml;
+      let stateText: string;
+      if (!r.linkedSwid) {
+        state = html`no link`;
+        stateText = "no link";
+      } else if (!res || !res.ok) {
+        stateText = res && res.notFound ? "game account missing" : "unknown (web API down)";
+        state = html`<span class="error">${stateText}</span>`;
+      } else if (res.configAdmin && expectedGameRole(r) !== "admin") {
+        stateText = "STAFF_ADMINS conflict: always admin in game";
+        state = html`<span class="warn">${stateText}</span>`;
+      } else if (res.role === expectedGameRole(r)) {
+        stateText = "ok";
+        state = html`ok`;
+      } else {
+        stateText = "out of sync";
+        state = html`<span class="warn">out of sync</span>`;
+      }
+
+      const accountText = r.linkedSwid ? (res && res.ok ? res.username : r.linkedSwid) : "";
+      const account = r.linkedSwid
+        ? (res && res.ok ? playerText(res.username) : playerText(r.linkedSwid))
+        : html`<span class="muted">none</span>`;
+      const inGameText = res && res.ok ? res.role : "";
+      const inGame = res && res.ok ? playerText(res.role) : html`<span class="muted">-</span>`;
+      const extrasText = r.extras.join(", ");
+
+      return { r, res, state, stateText, account, accountText, inGame, inGameText, extrasText };
+    });
+
+    const ROLE_RANK: Record<string, number> = { player: 0, moderator: 1, admin: 2, owner: 3 };
+    const mul = sortDir === "asc" ? 1 : -1;
+    entries.sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "username": cmp = a.r.email.localeCompare(b.r.email); break;
+        case "role": cmp = (ROLE_RANK[a.r.role] ?? -1) - (ROLE_RANK[b.r.role] ?? -1); break;
+        case "extras": cmp = a.extrasText.localeCompare(b.extrasText); break;
+        case "account": cmp = a.accountText.localeCompare(b.accountText); break;
+        case "inGame": cmp = (ROLE_RANK[a.inGameText] ?? -1) - (ROLE_RANK[b.inGameText] ?? -1); break;
+        case "sync": cmp = a.stateText.localeCompare(b.stateText); break;
+      }
+      return (cmp || a.r.email.localeCompare(b.r.email)) * mul;
+    });
+
     const tokens = html`<input type="hidden" name="_csrf" value="${ctx.csrf}">`;
     const roleSelect = (cur: Role) => html`<select name="role">${ROLES.map((r) => html`<option value="${r}"${r === cur ? html` selected` : html``}>${r}</option>`)}</select>`;
     // Ticked and greyed: comes with the role. Greyed boxes aren't submitted, so
@@ -152,15 +209,7 @@ export function staffRoutes(store: Store, sync: RoleSync, clients: Clients): Rec
       return html`<label><input type="checkbox" name="extras" value="${x}"${fromRole || cur.includes(x) ? html` checked` : html``}${fromRole ? html` disabled` : html``}> ${x}</label> `;
     });
 
-    const body = rows.map((r, i) => {
-      const res = resolved[i];
-      let state: SafeHtml;
-      if (!r.linkedSwid) state = html`no link`;
-      else if (!res || !res.ok) state = html`<span class="error">${res && res.notFound ? "game account missing" : "unknown (web API down)"}</span>`;
-      else if (res.configAdmin && expectedGameRole(r) !== "admin") state = html`<span class="warn">STAFF_ADMINS conflict: always admin in game</span>`;
-      else state = res.role === expectedGameRole(r) ? html`ok` : html`<span class="warn">out of sync</span>`;
-      const account = r.linkedSwid ? (res && res.ok ? playerText(res.username) : playerText(r.linkedSwid)) : html`<span class="muted">none</span>`;
-      const inGame = res && res.ok ? playerText(res.role) : html`<span class="muted">-</span>`;
+    const body = entries.map(({ r, res, state, account, inGame }) => {
       const actions = owner ? html`
 <form method="post" action="/staff/update">${tokens}<input type="hidden" name="email" value="${r.email}">${roleSelect(r.role)} ${extrasBoxes(r.role, r.extras)}
 <input type="hidden" name="link" value="${res && res.ok ? res.username : r.linkedSwid ?? (r.email.includes("@") ? "" : r.email)}"> <button>Change…</button></form>
@@ -173,10 +222,17 @@ ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input t
 <td>${r.role}</td><td>${r.extras.join(", ") || html`<span class="muted">none</span>`}</td><td>${account}</td><td>${inGame}</td><td>${state}</td>${owner ? html`<td>${actions}</td>` : html``}</tr>`;
     });
 
+    const th = (key: SortKey, label: string) => {
+      const active = sortKey === key;
+      const nextDir = active && sortDir === "asc" ? "desc" : "asc";
+      const arrow = active ? (sortDir === "asc" ? " ▲" : " ▼") : "";
+      return html`<th><a href="/staff?sort=${key}&dir=${nextDir}">${label}${arrow}</a></th>`;
+    };
+
     const admins = owner ? await addPicker(ctx, rows, tokens) : html``;
     return page({
       title: "Staff", staff: ctx.staff, csrf: ctx.csrf,
-      body: html`${banner ?? html``}<table><thead><tr><th>Username</th><th>Panel role</th><th>Extras</th><th>Game account</th><th>In-game role</th><th>Sync</th>${owner ? html`<th>Actions</th>` : html``}</tr></thead><tbody>${body}</tbody></table>${admins}`,
+      body: html`${banner ?? html``}<table class="stafftable"><thead><tr>${th("username", "Username")}${th("role", "Panel role")}${th("extras", "Extras")}${th("account", "Game account")}${th("inGame", "In-game role")}${th("sync", "Sync")}${owner ? html`<th>Actions</th>` : html``}</tr></thead><tbody>${body}</tbody></table>${admins}`,
     });
   }
 
@@ -251,3 +307,4 @@ ${r.linkedSwid ? html`<form method="post" action="/staff/sync">${tokens}<input t
     "POST /staff/remove": change("remove", "staff.edit"),
   };
 }
+

@@ -95,6 +95,8 @@ const routes: Record<string, RouteDef> = {
   "GET /static/app.js": staticFile("app.js", "text/javascript; charset=utf-8"),
   "GET /static/panel.css": staticFile("panel.css", "text/css; charset=utf-8"),
   "GET /static/avatar-bg.png": staticFile("avatar-bg.png", "image/png"),
+  "GET /static/favicon.png": staticFile("favicon.png", "image/png"),
+
 };
 // Sign-out exists only in fallback login mode (Cloudflare Access owns its
 // own session).
@@ -128,7 +130,7 @@ const notFound: RouteDef = {
 
 // Bind address (not PANEL_HOST, which is the public hostname): ADMIN_PANEL_HOST
 // overrides, defaulting to all interfaces so the panel is reachable directly.
-const bindHost = process.env.ADMIN_PANEL_HOST || "0.0.0.0";
+const bindHost = process.env.ADMIN_PANEL_HOST || "127.0.0.1";
 const server = Bun.serve({
   hostname: bindHost,
   port: cfg.port,
