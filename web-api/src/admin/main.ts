@@ -26,10 +26,8 @@ try {
   const logSafeMod: any = await import(`${process.cwd()}/src/utils/logSafe.ts`);
   const configMod: any = await import(`${process.cwd()}/src/config.ts`);
   const passwords: any = await import(`${process.cwd()}/src/utils/passwords.ts`);
-  const cdn: any =await import(`${process.cwd()}/src/services/cdnConfig.ts`);
   const dailies: any = await import(`${process.cwd()}/src/services/dailySchedule.ts`);
   const partyStore: any = await import(`${process.cwd()}/src/services/partyStore.ts`);
-  const tokens: any = await import(`${process.cwd()}/src/services/cdnTokens.ts`);
   const db = new Database(process.env.ICEBERG_DB_PATH || `${process.cwd()}/src/cpi_data.db`);
   installRoleLock(db);
   if (!SECRET_OK) console.error("[ADMIN] disabled: ADMIN_PANEL_SECRET missing or short");
@@ -69,9 +67,6 @@ try {
       mixClientTokens: configMod.default?.mix?.lobby?.clientTokens ?? [],
       getPlayerPassword: dbm.getPlayerPassword,
       passwords,
-      cdn: { get: cdn.getCdnConfig, set: cdn.setCdnConfig, validate: cdn.validateCdnConfigWithReleases, listReleases: cdn.listReleases, importStaged: cdn.importStagedRelease, mergeModes: cdn.mergeModes,
-        overview: cdn.cdnOverview, goLive: cdn.goLive, withdraw: cdn.withdraw, deleteRelease: cdn.deleteRelease, setRequiredPacks: cdn.setRequiredPacks,
-        tokens: { create: tokens.createToken, revoke: tokens.revokeToken, list: tokens.listTokens, uploads: tokens.recentUploads } },
       dailies: { get: dailies.getDailySchedule, setDay: dailies.setDailyDay, validate: dailies.validateDailySchedule, pool: dailies.taskPool },
       parties: { view: () => partyStore.currentView(), change: partyStore.applyChange },
       cfc: { summary: dbm.getCFCSummary, log: dbm.getCFCLog, reset: dbm.clearCFCDonations, findUsernameNoCase: dbm.findUsernameNoCase },

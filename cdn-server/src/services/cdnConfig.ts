@@ -1,6 +1,6 @@
 // The CDN's switch and version list, stored in the settings table.
 // Writers validate first (services/cdnManifest.ts validateCdnConfig).
-import { getSetting, setSetting } from "../database.ts";
+import { getSetting, setSetting } from "./cdnDb.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { buildCdnFiles, clientVersionEquals, CDN_PLATFORMS, isReleaseId, parseCdnConfig, releaseCoversPlatform, validateCdnConfig, type CdnConfig, type CdnEntry, type CdnPlatform, type ReleaseLoader } from "./cdnManifest.ts";

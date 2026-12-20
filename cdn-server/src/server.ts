@@ -115,6 +115,10 @@ app.use(express.raw({ type: 'application/mix', limit: '10mb' }));
 app.use(logger);
 
 app.use(routes.playerimport);
+// CPI island CDN (boot files + release bundles) and the token upload API:
+// before easycdn's static catch-all over www/mix/cpipe.
+app.use(routes.cdnRoutes);
+app.use(routes.cdnUploadRoutes);
 // Mount all route modules
 app.use(routes.easycdnRoutes);
 app.use(routes.cpipeRoutes);

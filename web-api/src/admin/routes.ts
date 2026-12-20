@@ -3,7 +3,6 @@
 import http from "node:http";
 import type { Database } from "bun:sqlite";
 import { startSignedListener, badRequest as bad, type Reply, type Route } from "../../../admin-panel/shared/listener.ts";
-import { cdnRoutes, type CdnStore } from "./routes-cdn.ts";
 import { dailiesRoutes, type DailiesStore } from "./routes-dailies.ts";
 import { partiesRoutes, type PartiesStore } from "./routes-parties.ts";
 import { cfcRoutes, type CfcStore } from "./routes-cfc.ts";
@@ -59,7 +58,6 @@ export interface WebApiDeps {
   passwords: typeof import("../utils/passwords.ts");
   /** The server's own services/avatarImages.ts (same module instance): penguin pictures for the directory. */
   avatarImages: typeof import("../services/avatarImages.ts");
-  cdn: CdnStore;
   dailies: DailiesStore;
   parties: PartiesStore;
   cfc: CfcStore;
@@ -123,6 +121,6 @@ export function startAdminListener(secret: string, port: number, deps: WebApiDep
   const bound: Record<string, Route> = {};
   const routes: RouteTable = { ...roleRoutes, ...authRoutes, ...playerRoutes, ...moderationRoutes, ...reportRoutes, ...chatRoutes };
   for (const [path, r] of Object.entries(routes)) bound[path] = { method: r.method, action: r.action, ...(r.maxBody ? { maxBody: r.maxBody } : {}), run: (body, actor) => r.run(body, deps, actor) };
-  Object.assign(bound, cdnRoutes(deps.cdn), dailiesRoutes(deps.dailies), partiesRoutes(deps.parties), cfcRoutes(deps.cfc));
+  Object.assign(bound, dailiesRoutes(deps.dailies), partiesRoutes(deps.parties), cfcRoutes(deps.cfc));
   return startSignedListener("web-api", secret, port, bound);
 }

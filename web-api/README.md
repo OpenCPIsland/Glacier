@@ -48,7 +48,8 @@ environment, this server also runs the admin panel's signed listener
 search/profile/history, the player directory and sessions, penguin
 pictures, the player editor operations (`routes-players.ts`), the fallback
 login password check (`routes-auth.ts`, `POST /login/verify`), moderation,
-reports, chat, CDN, dailies and parties. Without the preload (or without a
+reports, chat, dailies and parties. (The CDN's routes live in cdn-server;
+this server only reads its releases for the party schedule.) Without the preload (or without a
 valid `ADMIN_PANEL_SECRET`) the server runs as plain iceberg. The panel
 binds and authenticates separately; see
 [`../docs/ADMIN_PANEL.md`](../docs/ADMIN_PANEL.md) and

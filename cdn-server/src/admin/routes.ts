@@ -6,11 +6,13 @@
 //   POST /cdnserver/content/rescan   cdn.publish  rescan data/mix/cpipe (or dryRun: compare only)
 //   POST /cdnserver/config-version   cdn.publish  bump the boot config version (clients refetch it)
 //   POST /cdnserver/debug-errors     cdn.edit     show error details on error pages, for a limited time
-// The prefix keeps these clear of the web API's own /cdn routes if both
-// tables are ever served from one listener. The store comes in through
+// The /cdn/* routes (CPI release CDN: config, releases, upload tokens) live
+// in routes-cdn.ts and are merged in below; the /cdnserver/* prefix keeps
+// the Mix-content routes clear of them. The store comes in through
 // main.ts so the server's own module instances are used.
 import http from "node:http";
 import { startSignedListener, badRequest as bad, type Route } from "../../../admin-panel/shared/listener.ts";
+import { cdnRoutes, type CdnStore } from "./routes-cdn.ts";
 
 export interface ContentEntry { path: string; crc: string; v: number }
 export interface ContentDiff { added: string[]; removed: string[]; changed: string[] }
@@ -27,6 +29,8 @@ export interface CdnServerStore {
   /** Throws (message for the panel) when version is not usable. Without a version: the current time, or one more than now if that isn't higher. persisted: it will survive a restart. */
   bumpConfigVersion(version?: number): { before: number; after: number; persisted: boolean };
   setDebugErrors(enabled: boolean, minutes: number): { enabled: boolean; until: string | null };
+  /** The CPI CDN store (routes-cdn.ts), when main.ts wired it up. */
+  cdn?: CdnStore;
 }
 
 const MAX_DEBUG_MINUTES = 240;
@@ -110,5 +114,6 @@ export function cdnServerRoutes(store: CdnServerStore): Record<string, Route> {
 }
 
 export function startAdminListener(secret: string, port: number, store: CdnServerStore): http.Server {
-  return startSignedListener("cdn-server", secret, port, cdnServerRoutes(store));
+  const routes = { ...cdnServerRoutes(store), ...(store.cdn ? cdnRoutes(store.cdn) : {}) };
+  return startSignedListener("cdn-server", secret, port, routes);
 }

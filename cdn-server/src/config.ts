@@ -62,6 +62,12 @@ const config = {
         host: process.env.HOST || '0.0.0.0'
     },
 
+    // The CDN's own database (services/cdnDb.ts): CDN config rows and
+    // upload tokens. The web API reads it read-only for the party schedule.
+    cdn: {
+        dbPath: resolve(import.meta.dir, 'cdn.db')
+    },
+
     // Disney Mix app support (docs/MIX_API.md section 2).
     mix: {
         // Version the cpipe manifest gives the boot config file

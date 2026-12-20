@@ -112,13 +112,13 @@ server loads its module on its next restart (`:admin-swre-restart 120`):
 ## CDN release uploads
 
 The CDN page's "Upload and import" takes a zip of the client generator's
-`Export/www` folder. The panel (user `iceberg-admin`) can't write the web
-API's data, so it leaves the zip in a shared staging folder and asks the
-web API (user `iceberg`) to import it; the web API extracts it strictly
+`Export/www` folder. The panel (user `iceberg-admin`) can't write the CDN
+server's data, so it leaves the zip in a shared staging folder and asks the
+CDN server (user `iceberg`) to import it; the CDN server extracts it strictly
 (no paths outside the release, no links, size and count limits) and deletes
 the staged file. Both users must create and delete files in that folder,
 which needs write permission on the folder itself. It can't live under
-`/var/lib/iceberg-admin` (mode 0700, the web API couldn't reach it) or
+`/var/lib/iceberg-admin` (mode 0700, the CDN server couldn't reach it) or
 `/var/lib/iceberg` (the game's data), so it gets its own folder and its own
 group:
 
@@ -134,20 +134,31 @@ sudo install -d -m 2770 -o iceberg-admin -g iceberg-uploads /var/lib/iceberg-upl
 
 Both services run with `ProtectSystem=strict`, so each needs the folder
 whitelisted (the `-` keeps a unit starting if the folder is ever missing),
-and the web API needs somewhere writable for imported releases, since
+and the CDN server needs somewhere writable for imported releases, since
 `/opt/iceberg` is a read-only checkout:
 
 ```sh
-sudo systemctl edit iceberg-web-api      # add:  [Service]  ReadWritePaths=-/var/lib/iceberg-uploads
+sudo systemctl edit iceberg-cdn-server   # add:  [Service]  ReadWritePaths=-/var/lib/iceberg-uploads /var/lib/iceberg/cdn-releases
 sudo systemctl edit iceberg-admin        # add:  [Service]  ReadWritePaths=-/var/lib/iceberg-uploads
-echo 'CDN_RELEASES_DIR=/var/lib/iceberg/cdn-releases' | sudo tee -a /etc/iceberg/web-api.env
+echo 'CDN_RELEASES_DIR=/var/lib/iceberg/cdn-releases' | sudo tee -a /etc/iceberg/cdn-server.env
 sudo systemctl daemon-reload
+# One-time: copy the CDN settings (config, directory history, required packs)
+# from the web API database into the CDN server's own database, before the
+# CDN server first serves the panel's rows.
+bun tools/cdn-migrate-config.ts          # as the CDN server's user
 ```
 
+The web API's party schedule reads the same releases folder and the CDN
+database (`cdn-server/src/cdn.db`, fixed in both servers' `config.ts` —
+no env var) read-only, so set the same `CDN_RELEASES_DIR` in
+`/etc/iceberg/web-api.env` too. Note the CDN server's unit therefore needs
+write access to its own `src/` checkout folder for `cdn.db` (it creates the
+file, its `-wal` and `-shm` on first start).
+
 `/var/lib/iceberg-uploads` is the default for both services
-(`CDN_UPLOAD_DIR` for the panel, `CDN_STAGING_DIR` for the web API override
+(`CDN_UPLOAD_DIR` for the panel, `CDN_STAGING_DIR` for the CDN server override
 it; `CDN_UPLOAD_MAX_BYTES` defaults to 100 MB, which is also roughly
-Cloudflare's request limit). Restart `iceberg-web-api` and `iceberg-admin`
+Cloudflare's request limit). Restart `iceberg-cdn-server` and `iceberg-admin`
 afterwards so both pick up the group and the drop-ins. Check with an upload
 of a tiny test zip before relying on it. Releases larger than the cap: copy
 the export folder to the box and run
@@ -157,7 +168,7 @@ as `iceberg`.
 ## CDN uploads from the release tools (upload tokens)
 
 The Unity release tools and `tools/cdn-upload.ts` upload base content and
-releases straight to the web API under `/cdn-upload/`, in chunks of at most
+releases straight to the CDN server under `/cdn-upload/`, in chunks of at most
 50 MiB, authenticated by an upload token the owner creates on the CDN page
 (shown once; only its hash is kept; revocable). They skip the panel and
 Cloudflare, so there is no 100 MB limit. Sessions are staged in
@@ -171,7 +182,7 @@ bodies and stream them instead of buffering them to disk first:
 location /cdn-upload/ {
     client_max_body_size 51m;
     proxy_request_buffering off;
-    proxy_pass http://127.0.0.1:<web API port>;   # same proxy settings as location /
+    proxy_pass http://127.0.0.1:<CDN server port>;   # same proxy settings as location /
 }
 ```
 
@@ -181,7 +192,7 @@ address needs their address allowed, or the location exempted from the
 allowlist (it is token-protected). That is a deliberate decision, not a
 default.
 
-Web API settings (all optional, in `/etc/iceberg/web-api.env`):
+CDN server settings (all optional, in its env file):
 
 | Variable | Default | |
 |---|---|---|

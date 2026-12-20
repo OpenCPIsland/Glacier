@@ -40,28 +40,15 @@ const filesHref = (p: string) => (p ? `/cdn-server/files?path=${encodeURICompone
 const pretty = (o: unknown) => JSON.stringify(o, null, 2);
 const when = (unixSeconds: number) => { try { return new Date(unixSeconds * 1000).toISOString(); } catch { return String(unixSeconds); } };
 
-export function cdnServerRoutes(clients: Clients, store: Store): Record<string, RouteDef> {
-  const load = async (ctx: RouteCtx): Promise<{ ok: true; status: Status; entries: Entry[] } | { ok: false; res: Response }> => {
-    const [s, c] = await Promise.all([
-      clients.callCdnServer(ctx.actor, "cdn.view", "GET", "/cdnserver/status"),
-      clients.callCdnServer(ctx.actor, "cdn.view", "GET", "/cdnserver/content"),
-    ]);
-    if (s.ok && s.status === 200 && s.json?.listen) {
-      const entries: Entry[] = c.ok && c.status === 200 && Array.isArray(c.json?.entries) ? c.json.entries : [];
-      return { ok: true, status: s.json as Status, entries };
-    }
-    const why = s.ok ? `HTTP ${s.status}` : s.detail;
-    return { ok: false, res: htmlResponse(page({ title: "CDN server", staff: ctx.staff, csrf: ctx.csrf, body: html`<p class="error">Couldn't reach the CDN server's admin listener: ${why}</p>` }), 502) };
-  };
+function sectionDiffHtml(d: Diff): SafeHtml {
+  const list = (label: string, a: string[]) => a.length
+    ? html`<p>${label}: ${a.slice(0, SHOWN).map((p) => html`<code>${p}</code> `)}${a.length > SHOWN ? html`and ${String(a.length - SHOWN)} more` : html``}</p>`
+    : html``;
+  return html`${list("New", d.added)}${list("Changed", d.changed)}${list("Gone", d.removed)}`;
+}
 
-  const diffHtml = (d: Diff): SafeHtml => {
-    const list = (label: string, a: string[]) => a.length
-      ? html`<p>${label}: ${a.slice(0, SHOWN).map((p) => html`<code>${p}</code> `)}${a.length > SHOWN ? html`and ${String(a.length - SHOWN)} more` : html``}</p>`
-      : html``;
-    return html`${list("New", d.added)}${list("Changed", d.changed)}${list("Gone", d.removed)}`;
-  };
-
-  function listing(ctx: RouteCtx, s: Status, entries: Entry[], banner?: SafeHtml): SafeHtml {
+/** The CDN-server section's HTML (status, bundles, boot config, debug-errors), without the page shell. */
+function sectionHtml(ctx: RouteCtx, s: Status, entries: Entry[], banner?: SafeHtml): SafeHtml {
     const publish = can(ctx.staff.role, ctx.staff.extras, "cdn.publish");
     const owner = can(ctx.staff.role, ctx.staff.extras, "cdn.edit");
     const hidden = html`<input type="hidden" name="_csrf" value="${ctx.csrf}">`;
@@ -97,9 +84,47 @@ ${publish ? html`<form method="post" action="/cdn-server/config-version">${hidde
       ? html`<p class="warn">Error pages are showing error details (stack traces) to anyone who hits an error, ${s.debugErrors.until ? html`until ${s.debugErrors.until}` : html`until the server restarts`}.</p>${owner ? html`<form method="post" action="/cdn-server/debug-errors">${hidden}<input type="hidden" name="enabled" value="0"><button>Turn off</button></form>` : html``}`
       : html`<p>Off. Error pages show no details.</p>${owner ? html`<form method="post" action="/cdn-server/debug-errors">${hidden}<input type="hidden" name="enabled" value="1"><label>Minutes <input name="minutes" value="15" size="4"></label> <button>Turn on</button> <span class="muted">switches itself off again (1-240 minutes)</span></form>` : html``}`;
 
+    return html`<h2>CDN server</h2>${banner ?? html``}${statusTable}${content}${boot}<h2>Debug error pages</h2>${dbg}`;
+}
+
+/**
+ * The CDN-server section for the merged /cdn page: loads status + content
+ * and renders just the section. A failure renders an inline error instead
+ * of failing the whole page, so each half of /cdn works independently.
+ */
+export async function cdnServerSection(clients: Clients, ctx: RouteCtx): Promise<SafeHtml> {
+  const [s, c] = await Promise.all([
+    clients.callCdnServer(ctx.actor, "cdn.view", "GET", "/cdnserver/status"),
+    clients.callCdnServer(ctx.actor, "cdn.view", "GET", "/cdnserver/content"),
+  ]);
+  if (!(s.ok && s.status === 200 && s.json?.listen)) {
+    const why = s.ok ? `HTTP ${s.status}` : s.detail;
+    return html`<h2>CDN server</h2><p class="error">Couldn't reach the CDN server's admin listener: ${why}</p>`;
+  }
+  const entries: Entry[] = c.ok && c.status === 200 && Array.isArray(c.json?.entries) ? c.json.entries : [];
+  return sectionHtml(ctx, s.json as Status, entries);
+}
+
+export function cdnServerRoutes(clients: Clients, store: Store): Record<string, RouteDef> {
+  const load = async (ctx: RouteCtx): Promise<{ ok: true; status: Status; entries: Entry[] } | { ok: false; res: Response }> => {
+    const [s, c] = await Promise.all([
+      clients.callCdnServer(ctx.actor, "cdn.view", "GET", "/cdnserver/status"),
+      clients.callCdnServer(ctx.actor, "cdn.view", "GET", "/cdnserver/content"),
+    ]);
+    if (s.ok && s.status === 200 && s.json?.listen) {
+      const entries: Entry[] = c.ok && c.status === 200 && Array.isArray(c.json?.entries) ? c.json.entries : [];
+      return { ok: true, status: s.json as Status, entries };
+    }
+    const why = s.ok ? `HTTP ${s.status}` : s.detail;
+    return { ok: false, res: htmlResponse(page({ title: "CDN server", staff: ctx.staff, csrf: ctx.csrf, body: html`<p class="error">Couldn't reach the CDN server's admin listener: ${why}</p>` }), 502) };
+  };
+
+  const diffHtml = (d: Diff): SafeHtml => sectionDiffHtml(d);
+
+  function listing(ctx: RouteCtx, s: Status, entries: Entry[], banner?: SafeHtml): SafeHtml {
     return page({
       title: "CDN server", staff: ctx.staff, csrf: ctx.csrf,
-      body: html`${banner ?? html``}${statusTable}${content}${boot}<h2>Debug error pages</h2>${dbg}`,
+      body: html`<p><a href="/cdn">&larr; CDN</a></p>${sectionHtml(ctx, s, entries, banner)}`,
     });
   }
 

@@ -4,9 +4,12 @@
 import { logSafe } from "../utils/logSafe.ts";
 import { calendar, validMonthDay, type CalendarEntry } from "./parties.ts";
 import type { CatalogParty } from "./partySchedule.ts";
-import { getCdnConfig, releasesDir } from "./cdnConfig.ts";
-import { clientVersionEquals } from "./cdnManifest.ts";
-import { PACK_LABEL, baseIdFor, loadRelease, readPacksOf, readPartiesOf } from "./cdnReleases.ts";
+// The CPI CDN lives in cdn-server, an independent process: this module
+// reads its release files and config row through services/cdnReader.ts
+// (environment-configured paths, read-only). No writes from here.
+import { clientVersionEquals, PACK_LABEL, baseIdFor, loadRelease, readCdnConfig, readPacksOf, readPartiesOf, releasesDir } from "./cdnReader.ts";
+
+const getCdnConfig = readCdnConfig;
 
 const NAME = /^[a-z0-9]+$/;
 const log = (m: string) => console.log(`[${new Date().toISOString()}] [PARTY] ${m}`);

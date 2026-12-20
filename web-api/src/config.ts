@@ -92,6 +92,13 @@ const config = {
         host: process.env.HOST || '0.0.0.0'
     },
 
+    // The CDN server's database, read read-only for the party schedule
+    // (services/cdnReader.ts). Declared here like cdn-server declares it in
+    // its own config.ts; the CDN server owns the file, web-api never writes.
+    cdn: {
+        dbPath: `${import.meta.dir}/../../cdn-server/src/cdn.db`
+    },
+
     // Game server connection settings (SFS2X)
     gameServer: {
         ip: process.env.GAME_SERVER_IP || '127.0.0.1',

@@ -15,7 +15,8 @@ Three processes, no shared code except `admin-panel/shared/`
 browser ──► panel  (:8090, ADMIN_PANEL_HOST bind, default 0.0.0.0)
               │  signed HTTP (HMAC, ADMIN_PANEL_SECRET, per-route action)
               ├──► web-api admin listener   127.0.0.1:8091 (preload: web-api/src/admin/)
-              └──► game-server admin listener 127.0.0.1:8092 (preload: smartfox-server/src/admin/)
+              ├──► game-server admin listener 127.0.0.1:8092 (preload: smartfox-server/src/admin/)
+              └──► cdn-server admin listener 127.0.0.1:8093 (preload: cdn-server/src/admin/)
 ```
 
 - **Panel** (`admin-panel/src/`): server-rendered UI plus its own SQLite DB
@@ -30,6 +31,9 @@ browser ──► panel  (:8090, ADMIN_PANEL_HOST bind, default 0.0.0.0)
   `routes/dashboard.ts` is gone and nothing in the admin module imports it).
 - **Game server admin module** (`smartfox-server/src/admin/`): signed listener
   for live-session actions only (`/online`, `/kick`, `/mute/apply|clear`, …).
+- **CDN server admin module** (`cdn-server/src/admin/`): signed listener for
+  the CDN pages — `/cdn/*` (CPI config, releases, upload tokens) and
+  `/cdnserver/*` (Mix content status/rescan).
 
 Calls are signed with `ADMIN_PANEL_SECRET` (HMAC over method, path, body,
 actor, role, action, timestamp, nonce; loopback only, replays and proxied

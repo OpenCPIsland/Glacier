@@ -4,7 +4,7 @@
 // content and releases and read content state files, nothing else (it
 // can't go live, delete, or edit rows). Every use goes to cdn_upload_log.
 import { createHash, randomBytes } from "node:crypto";
-import { db } from "../database.ts";
+import { db } from "./cdnDb.ts";
 
 const TOKEN = /^icb_[0-9a-f]{64}$/;
 const LABEL = /^[\x20-\x7e]{1,40}$/;

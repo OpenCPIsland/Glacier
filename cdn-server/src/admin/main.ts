@@ -39,6 +39,8 @@ try {
     const configMod: any = await import(`${root}/src/config.ts`);
     const config: any = configMod.default;
     const mixContent: any = await import(`${root}/src/services/mixContent.ts`);
+    const cdn: any = await import(`${root}/src/services/cdnConfig.ts`);
+    const tokens: any = await import(`${root}/src/services/cdnTokens.ts`);
     const cpipe: any = await import(cpipePath);
     if (typeof cpipe.contentState !== "function" || typeof cpipe.rescanContent !== "function" || typeof cpipe.bootConfigEntry !== "function") {
       throw new Error("routes/cpipe.ts needs the contentState/rescanContent/bootConfigEntry exports (see the patch)");
@@ -123,6 +125,11 @@ try {
         const saved: boolean = configMod.saveConfigVersion(after);
         return { before, after, persisted: saved && config.mix.cpipeConfigVersionSource !== "env" };
       },
+
+      // CPI CDN (routes-cdn.ts): same store shape web-api's admin module used.
+      cdn: { get: cdn.getCdnConfig, set: cdn.setCdnConfig, validate: cdn.validateCdnConfigWithReleases, listReleases: cdn.listReleases, importStaged: cdn.importStagedRelease, mergeModes: cdn.mergeModes,
+        overview: cdn.cdnOverview, goLive: cdn.goLive, withdraw: cdn.withdraw, deleteRelease: cdn.deleteRelease, setRequiredPacks: cdn.setRequiredPacks,
+        tokens: { create: tokens.createToken, revoke: tokens.revokeToken, list: tokens.listTokens, uploads: tokens.recentUploads } },
 
       setDebugErrors(enabled, minutes) {
         if (debugTimer) clearTimeout(debugTimer);
