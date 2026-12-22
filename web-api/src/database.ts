@@ -297,6 +297,16 @@ function initializeDatabase() {
         )
     `);
 
+    db.exec(`
+        CREATE TABLE IF NOT EXISTS classic_minigame_progress (
+            username TEXT NOT NULL,
+            game_id TEXT NOT NULL,
+            challenges TEXT NOT NULL,
+            PRIMARY KEY (username, game_id),
+            FOREIGN KEY (username) REFERENCES players(username) ON DELETE CASCADE
+        )
+    `);
+
     // Breadcrumbs
     db.exec(`
         CREATE TABLE IF NOT EXISTS breadcrumbs (
@@ -2196,6 +2206,31 @@ function completeTutorial(username, tutorialId) {
     }
 }
 
+// ========== CLASSIC MINIGAME PROGRESS ==========
+
+function getClassicMinigameProgress(username, gameId) {
+    getOrCreatePlayer(username);
+    const row = db.prepare('SELECT challenges FROM classic_minigame_progress WHERE username = ? AND game_id = ?').get(username, gameId);
+    if (!row) return [];
+    try {
+        const parsed = JSON.parse(row.challenges);
+        return Array.isArray(parsed) ? parsed.filter(Number.isInteger) : [];
+    } catch {
+        return [];
+    }
+}
+
+function addClassicMinigameProgress(username, gameId, challenges) {
+    const merged = new Set(getClassicMinigameProgress(username, gameId));
+    for (const challenge of challenges) merged.add(challenge);
+    const result = [...merged].sort((a, b) => a - b);
+    db.prepare(`
+        INSERT INTO classic_minigame_progress (username, game_id, challenges) VALUES (?, ?, ?)
+        ON CONFLICT(username, game_id) DO UPDATE SET challenges = excluded.challenges
+    `).run(username, gameId, JSON.stringify(result));
+    return result;
+}
+
 // ========== BREADCRUMB OPERATIONS ==========
 
 /**
@@ -3646,6 +3681,10 @@ export {
     getTutorialData,
     setTutorialData,
     completeTutorial,
+
+    // Classic minigame progress
+    getClassicMinigameProgress,
+    addClassicMinigameProgress,
     
     // Breadcrumbs
     getBreadcrumbs,

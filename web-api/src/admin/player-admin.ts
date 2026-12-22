@@ -575,7 +575,7 @@ export function importIntoPlayer(d: WebApiDeps, target: PlayerTarget, content: s
         console.log(`[ADMIN] ${d.logSafe(actor, 40)} imported data into ${d.logSafe(fresh.username, 40)}`);
         return {
             ok: true,
-            message: `Imported data into ${fresh.username}: ${summary.equipment} clothing items, ${summary.quests} quests, ${summary.iglooLayouts} igloo layouts.`
+            message: `Imported data into ${fresh.username}: ${summary.equipment} clothing items, ${summary.quests} quests, ${summary.iglooLayouts} igloo layouts, ${summary.classicMinigames} classic minigame progress entries.`
         };
     } catch (error) {
         if (error instanceof d.playerData.PlayerDataError) {

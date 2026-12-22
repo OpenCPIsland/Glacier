@@ -6,6 +6,7 @@
  * Endpoints:
  * - POST /minigame/v1/fishing/cast  - Cast fishing rod (FishingCastOperation)
  * - POST /minigame/v1/fishing/catch - Catch fish (FishingCatchOperation)
+ * - POST /minigame/v1/classic/progress - Merge and return classic minigame challenge progress (UpdateClassicMinigameProgressOperation)
  */
 
 import express from "express";
@@ -228,6 +229,34 @@ router.post('/minigame/v1/fishing/catch', (req, res) => {
             ? [signedResponse({ type: WS_EVENT_FISHING, details: winningRewardName }, swid)]
             : []
     });
+});
+
+const CLASSIC_GAME_ID = /^[A-Za-z0-9_]{1,64}$/;
+const CLASSIC_MAX_CHALLENGES = 256;
+
+/**
+ * POST /minigame/v1/classic/progress
+ * Adds the sent challenge ids to the player's saved progress for that game
+ *
+ * Request: ClassicMinigameProgress { gameId, challenges }
+ * Response: ClassicMinigameProgress { gameId, challenges } (all saved challenges)
+ */
+router.post('/minigame/v1/classic/progress', (req, res) => {
+    const { username } = req.player;
+    const gameId = typeof req.body?.gameId === 'string' ? req.body.gameId : '';
+    if (!CLASSIC_GAME_ID.test(gameId)) {
+        return res.status(400).json({ code: 'INVALID_GAME_ID' });
+    }
+    const sent = Array.isArray(req.body?.challenges) ? req.body.challenges : [];
+    if (sent.length > CLASSIC_MAX_CHALLENGES) {
+        return res.status(400).json({ code: 'TOO_MANY_CHALLENGES' });
+    }
+    const challenges = sent.filter((c) => Number.isInteger(c) && c >= 0 && c <= 9999);
+    const saved = challenges.length > 0
+        ? db.addClassicMinigameProgress(username, gameId, challenges)
+        : db.getClassicMinigameProgress(username, gameId);
+    console.log(`[MINIGAME] ${username} classic progress ${gameId}: ${saved.join(',')}`);
+    res.json({ gameId, challenges: saved });
 });
 
 export default router;

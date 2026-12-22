@@ -244,9 +244,25 @@ export function exportPlayerData(username: string): string {
         FishingDailyLimitDay: Number.isSafeInteger(fishing.Day) ? fishing.Day : 0,
         FishingDailyLimitPlayCount: Number.isSafeInteger(fishing.Count) ? fishing.Count : 0,
         JetpackReboot: getExtra(username, "JetpackReboot") ?? emptyJetpackReboot(),
+        ClassicMinigameProgress: { Challenges: exportClassicMinigameProgress(username) },
         SavedLocalOutfits: getExtra(username, "SavedLocalOutfits")
     };
     return JSON.stringify(parseJson(stringifyJson(out)), null, 2);
+}
+
+const CLASSIC_GAME_ID = /^[A-Za-z0-9_]{1,64}$/;
+
+function exportClassicMinigameProgress(username: string): Record<string, number[]> {
+    const out: Record<string, number[]> = {};
+    for (const row of db.db.prepare("SELECT game_id, challenges FROM classic_minigame_progress WHERE username = ?").all(username) as any[]) {
+        try {
+            const parsed = JSON.parse(row.challenges);
+            out[row.game_id] = Array.isArray(parsed) ? parsed.filter(Number.isInteger) : [];
+        } catch {
+            out[row.game_id] = [];
+        }
+    }
+    return out;
 }
 
 function emptyClothingCatalog() {
@@ -305,13 +321,14 @@ const CLEARED_TABLES = [
     "equipment", "outfit", "saved_outfits", "mascot_xp", "collectible_currencies", "quests", "quest_objectives",
     "tutorial_progress", "breadcrumbs", "room_collectibles", "claimed_rewards", "daily_spin_data", "consumable_inventory",
     "igloo_data", "igloo_layouts", "decoration_inventory", "daily_tasks", "progression_equipment_grants",
-    "player_asset_lists", "player_data_extras", ...ASSET_TABLES.map((t) => t[1])
+    "player_asset_lists", "player_data_extras", "classic_minigame_progress", ...ASSET_TABLES.map((t) => t[1])
 ];
 
 export interface ImportSummary {
     equipment: number;
     quests: number;
     iglooLayouts: number;
+    classicMinigames: number;
 }
 
 export function importPlayerData(username: string, raw: string): ImportSummary {
@@ -511,7 +528,17 @@ export function importPlayerData(username: string, raw: string): ImportSummary {
     const playtimeSeconds = playtimeIn ? optInt(playtimeIn.TotalSeconds, "Playtime.TotalSeconds", 0, 0) : 0;
     const firstName = optText(registrationIn?.firstName, "RegistrationProfile.firstName");
 
-    const summary: ImportSummary = { equipment: 0, quests: quests.length, iglooLayouts: layouts.length };
+    const classicIn = obj(obj(data.ClassicMinigameProgress, "ClassicMinigameProgress", true)?.Challenges, "ClassicMinigameProgress.Challenges", true) ?? {};
+    const classicEntries = Object.entries(classicIn);
+    if (classicEntries.length > 100) fail("ClassicMinigameProgress.Challenges", "has more than 100 games");
+    const classicProgress = classicEntries.map(([gameId, values]) => {
+        const p = `ClassicMinigameProgress.Challenges.${gameId}`;
+        if (!CLASSIC_GAME_ID.test(gameId)) fail(p, "is not a valid game id");
+        const challenges = [...new Set(list(values, p, 256).map((v, i) => int(v, `${p}[${i}]`, 0)))].sort((a, b) => a - b);
+        return { gameId, challenges };
+    });
+
+    const summary: ImportSummary = { equipment: 0, quests: quests.length, iglooLayouts: layouts.length, classicMinigames: classicProgress.length };
 
     db.inTransaction(() => {
         db.getOrCreatePlayer(username);
@@ -620,6 +647,8 @@ export function importPlayerData(username: string, raw: string): ImportSummary {
         setExtra(username, "Playtime", null);
         setPlaytimeSeconds(username, playtimeSeconds);
         setExtra(username, "JetpackReboot", data.JetpackReboot ?? null);
+        const insertClassic = db.db.prepare("INSERT INTO classic_minigame_progress (username, game_id, challenges) VALUES (?, ?, ?)");
+        for (const c of classicProgress) insertClassic.run(username, c.gameId, JSON.stringify(c.challenges));
         setExtra(username, "ClothingCatalog", data.ClothingCatalog ?? null);
         setExtra(username, "SavedLocalOutfits", savedLocalOutfits);
         setExtra(username, "FishingDailyLimit", fishingDay > 0 ? { Day: fishingDay, Count: fishingCount } : null);
