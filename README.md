@@ -98,7 +98,7 @@ environment variables.
 
 ## License
 
-Based on Iceberg by [tboskkk](https://github.com/tboskkk), licensed under [AGPL-3.0](LICENSE). If you run a modified version as a public server,
+Based on [Iceberg](https://github.com/tboskkk/Iceberg) by [tboskkk](https://github.com/tboskkk), licensed under [AGPL-3.0](LICENSE). If you run a modified version as a public server,
 you have to share your changes.
 
 ## Credits
@@ -109,3 +109,16 @@ Special thanks to the following people who have made Glacier possible:
 > [wednesday2024](https://github.com/wednesday2024)
 
 > [shinonasada9](https://github.com/shinonasada9)
+
+## Legal Disclaimer
+
+Glacier is an unofficial fan project made for preservation. It is not
+affiliated with, endorsed by or sponsored by Disney.
+
+Club Penguin, Club Penguin Island, and their characters, names, art, music
+and original game files belong to Disney and their other rights holders. The
+license in this repository covers this project's own code. It gives no rights
+to any of that material, including original game data or files found here or
+in the repository's history.
+
+If you are a rights holder with a concern, please open an issue.
