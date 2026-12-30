@@ -119,7 +119,7 @@ export function authenticate(req: Request, res: Response, next: NextFunction) {
 // player. Mix routes share some first segments (/moderation/text) but
 // never have /v1 and use their own tokens. Matched on the lower-cased path
 // because Express routing ignores case.
-const GAME_API = /^\/(game|player|quest|reward|inventory|catalog|task|consumable|tutorial|breadcrumb|igloo|chat|minigame|moderation|disneystore|tube|event|membership|iap-pc|captcha)\/v1(\/|$)/;
+const GAME_API = /^\/(game|player|quest|reward|inventory|catalog|task|consumable|tutorial|breadcrumb|igloo|chat|minigame|moderation|disneystore|tube|puffle|event|membership|iap-pc|captcha)\/v1(\/|$)/;
 // Calls the client makes without credentials (its operations without
 // HttpBasicAuthorization): looking up other players' public data.
 const PUBLIC_GAME_API = /^\/player\/v1\/(name\/[^/]+|names|session\/[^/]+|id|id\/(?!online\/?$)[^/]+)\/?$/;

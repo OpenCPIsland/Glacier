@@ -22,6 +22,7 @@ import minigameRoutes from "./minigame.ts";
 import moderationRoutes from "./moderation.ts";
 import disneystoreRoutes from "./disneystore.ts";
 import tubeRoutes from "./tube.ts";
+import puffleRoutes from "./puffle.ts";
 import eventRoutes from "./event.ts";
 import partyRoutes from "./party.ts";
 import encryptionRoutes from "./encryption.ts";
@@ -53,6 +54,7 @@ export {
     moderationRoutes,
     disneystoreRoutes,
     tubeRoutes,
+    puffleRoutes,
     eventRoutes,
     partyRoutes,
     encryptionRoutes,

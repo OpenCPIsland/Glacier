@@ -2,6 +2,8 @@ import * as db from "../database.ts";
 import { parseJson, stringifyJson, isLong } from "../lib/bigJson.ts";
 import config from "../config.ts";
 import { getPlaytimeSeconds, setPlaytimeSeconds } from "./playtime.ts";
+import { puffleCost, cleanPuffleName, isOwnedPuffleId } from "../utils/puffles.ts";
+import { randomBytes } from "node:crypto";
 
 db.db.exec(`
     CREATE TABLE IF NOT EXISTS player_data_extras (
@@ -237,6 +239,7 @@ export function exportPlayerData(username: string): string {
         IglooLayouts: { Layouts: db.getIglooLayouts(username) },
         DecorationInventory: { inventory: decorations },
         Tube: { EquippedTubeId: db.getEquippedTube(username) },
+        Puffles: exportPuffles(username),
         Tutorials: { Bytes: db.getTutorialData(username) },
         Playtime: { TotalSeconds: getPlayerPlaytimeSeconds(username) },
         DailyTaskProgress: { Day: day * DAY_MS, Tasks: tasks },
@@ -251,6 +254,14 @@ export function exportPlayerData(username: string): string {
 }
 
 const CLASSIC_GAME_ID = /^[A-Za-z0-9_]{1,64}$/;
+
+// The client's PuffleInventoryData: { Puffles: [{ id, puffleId, name }], EquippedId }.
+function exportPuffles(username: string) {
+    const inventory = db.getPuffleInventory(username);
+    return { Puffles: inventory.puffles, EquippedId: inventory.equippedId };
+}
+
+const MAX_PUFFLES = 1_000;
 
 function exportClassicMinigameProgress(username: string): Record<string, number[]> {
     const out: Record<string, number[]> = {};
@@ -329,6 +340,7 @@ export interface ImportSummary {
     quests: number;
     iglooLayouts: number;
     classicMinigames: number;
+    puffles: number;
 }
 
 export function importPlayerData(username: string, raw: string): ImportSummary {
@@ -359,6 +371,7 @@ export function importPlayerData(username: string, raw: string): ImportSummary {
     const tutorialsIn = list(obj(data.Tutorials, "Tutorials", true)?.Bytes, "Tutorials.Bytes", 1_024);
     const tasksIn = obj(data.DailyTaskProgress, "DailyTaskProgress", true);
     const registrationIn = obj(data.RegistrationProfile, "RegistrationProfile", true);
+    const pufflesWrap = obj(data.Puffles, "Puffles", true);
 
     const equipment = equipmentIn.map((e, i) => {
         const p = `Equipment.Equipment[${i}]`;
@@ -538,7 +551,30 @@ export function importPlayerData(username: string, raw: string): ImportSummary {
         return { gameId, challenges };
     });
 
-    const summary: ImportSummary = { equipment: 0, quests: quests.length, iglooLayouts: layouts.length, classicMinigames: classicProgress.length };
+    // Puffles are replaced only when the file has the section (files from
+    // before puffles keep the account's puffles, as the client's import does).
+    // Ids that aren't the client's 32-hex form get a new one.
+    let puffles: { id: string; puffleId: string; name: string }[] | null = null;
+    let equippedPuffle: string | null = null;
+    if (pufflesWrap && pufflesWrap.Puffles !== null && pufflesWrap.Puffles !== undefined) {
+        const seenIds = new Map<string, string>();
+        puffles = list(pufflesWrap.Puffles, "Puffles.Puffles", MAX_PUFFLES).map((pf, i) => {
+            const p = `Puffles.Puffles[${i}]`;
+            obj(pf, p);
+            const puffleId = text(pf.puffleId, `${p}.puffleId`, 64);
+            if (puffleCost(puffleId) === null) fail(`${p}.puffleId`, "is not a puffle the game sells");
+            const name = cleanPuffleName(pf.name);
+            if (name === null) fail(`${p}.name`, "is not a usable puffle name");
+            const oldId = optText(pf.id, `${p}.id`, 64);
+            let id = oldId !== null && isOwnedPuffleId(oldId) && ![...seenIds.values()].includes(oldId) ? oldId : randomBytes(16).toString("hex");
+            if (oldId !== null && !seenIds.has(oldId)) seenIds.set(oldId, id);
+            return { id, puffleId, name };
+        });
+        const equippedIn = optText(pufflesWrap.EquippedId, "Puffles.EquippedId", 64);
+        equippedPuffle = equippedIn !== null ? seenIds.get(equippedIn) ?? null : null;
+    }
+
+    const summary: ImportSummary = { equipment: 0, quests: quests.length, iglooLayouts: layouts.length, classicMinigames: classicProgress.length, puffles: puffles?.length ?? 0 };
 
     db.inTransaction(() => {
         db.getOrCreatePlayer(username);
@@ -653,6 +689,14 @@ export function importPlayerData(username: string, raw: string): ImportSummary {
         setExtra(username, "SavedLocalOutfits", savedLocalOutfits);
         setExtra(username, "FishingDailyLimit", fishingDay > 0 ? { Day: fishingDay, Count: fishingCount } : null);
         setExtra(username, "RegistrationExtra", firstName ? { firstName } : null);
+
+        if (puffles !== null) {
+            db.db.prepare("DELETE FROM owned_puffles WHERE username = ?").run(username);
+            const insertPuffle = db.db.prepare("INSERT INTO owned_puffles (username, id, puffle_id, name, created_at) VALUES (?, ?, ?, ?, ?)");
+            const now = Date.now();
+            puffles.forEach((pf, i) => insertPuffle.run(username, pf.id, pf.puffleId, pf.name, now + i));
+            db.db.prepare("UPDATE players SET equipped_puffle = ? WHERE username = ?").run(equippedPuffle, username);
+        }
     });
 
     return summary;

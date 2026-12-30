@@ -15,6 +15,9 @@ export class Session {
   // Taken from the client's joinRoomData at login (see handlers/sfs2x/login.ts).
   playerSessionId: string | undefined;
   outfitJson: string | undefined;
+  // The puffle following the player and its name ("puffle", "pufflename").
+  puffleId: string | undefined;
+  puffleName: string | undefined;
   colour: number | undefined;
   selectedTubeId: number | undefined;
   // The top-level swid of SignedResponse<JoinRoomData>.

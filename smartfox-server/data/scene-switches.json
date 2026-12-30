@@ -52727,6 +52727,92 @@
     "path": "Daily Tasks/DivingCactusGrotto/DivingPillarHide_Task",
     "type": "compound"
    },
+   "DivingPillarHide/DivingPillarHide_Task": {
+    "active": true,
+    "children": [
+     {
+      "active": true,
+      "children": [],
+      "latch": false,
+      "parameters": {
+       "colliders": [
+        {
+         "localToWorld": [
+          [
+           1.0,
+           0.0,
+           0.0,
+           -3.535
+          ],
+          [
+           0.0,
+           1.0,
+           0.0,
+           1.29
+          ],
+          [
+           0.0,
+           0.0,
+           1.0,
+           -0.96
+          ],
+          [
+           0.0,
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "max": [
+          0.423697605,
+          0.5,
+          -0.14494655
+         ],
+         "min": [
+          -0.362492695,
+          -0.5,
+          -4.75173425
+         ],
+         "transform": [
+          [
+           1.0,
+           0.0,
+           0.0,
+           3.535
+          ],
+          [
+           0.0,
+           1.0,
+           0.0,
+           -1.29
+          ],
+          [
+           0.0,
+           0.0,
+           1.0,
+           0.96
+          ],
+          [
+           0.0,
+           0.0,
+           0.0,
+           1.0
+          ]
+         ],
+         "type": "rotated_box"
+        }
+       ],
+       "tag": "Player"
+      },
+      "path": "Daily Tasks/DivingPillarHide/DivingPillarHide_Task/DivingPillarHide_Volume",
+      "type": "volume"
+     }
+    ],
+    "latch": false,
+    "parameters": "OR",
+    "path": "Daily Tasks/DivingPillarHide/DivingPillarHide_Task",
+    "type": "compound"
+   },
    "DivingPropeller": {
     "active": true,
     "children": [

@@ -1,5 +1,5 @@
 // What a player looks like, as the web API has it saved: the colour, the
-// equipped tube and the worn clothing. The outfit endpoint answers with it,
+// equipped tube, the worn clothing and the puffle following them. The outfit endpoint answers with it,
 // and the game server asks for it (/api/internal/appearance) to check what a
 // client says about itself, since the client is the one relaying these
 // values to the other players in its room.
@@ -27,10 +27,13 @@ export function outfitParts(username: string): OutfitPart[] {
 
 export const DEFAULT_COLOUR = 6;
 
-export function appearanceOf(username: string): { colour: number; tubeId: number; parts: OutfitPart[] } {
+export function appearanceOf(username: string): { colour: number; tubeId: number; parts: OutfitPart[]; puffleId: string | null; puffleName: string | null } {
+    const puffle = db.getEquippedPuffle(username);
     return {
         colour: db.getPlayerProfile(username).colour ?? DEFAULT_COLOUR,
         tubeId: db.getEquippedTube(username),
         parts: outfitParts(username),
+        puffleId: puffle?.puffleId ?? null,
+        puffleName: puffle?.name ?? null,
     };
 }

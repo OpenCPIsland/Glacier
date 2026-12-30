@@ -1,0 +1,100 @@
+/**
+ * Puffle Routes
+ *
+ * The puffles a player buys, names and takes out from the puffle screen.
+ * Each response is the client's PuffleInventory (plain JSON, not signed).
+ *
+ * Endpoints:
+ * - GET  /puffle/v1/inventory - Get owned puffles (GetPuffleInventoryOperation)
+ * - POST /puffle/v1/purchase  - Buy and name a puffle (PurchasePuffleOperation)
+ * - POST /puffle/v1/rename    - Rename an owned puffle (RenamePuffleOperation)
+ * - POST /puffle/v1/equip     - Take a puffle out, or put it away (EquipPuffleOperation)
+ */
+
+import express from "express";
+import { randomBytes } from "node:crypto";
+const router = express.Router();
+import * as db from "../database.ts";
+import { puffleCost, cleanPuffleName, isOwnedPuffleId } from "../utils/puffles.ts";
+
+/**
+ * GET /puffle/v1/inventory
+ * Response: PuffleInventory { puffles: [{ id, puffleId, name }], equippedId }
+ */
+router.get('/puffle/v1/inventory', (req, res) => {
+    const { username } = req.player;
+    res.json(db.getPuffleInventory(username));
+});
+
+/**
+ * POST /puffle/v1/purchase
+ * Request: PufflePurchaseRequest { puffleId, name, cost }. The price is the
+ * server's own (data/puffles.json); the client's cost is ignored.
+ * Response: PufflePurchaseResponse { inventory, purchasedId, newCoinTotal }.
+ * Like the client's offline purchase, a player who can't afford it gets
+ * purchasedId null and nothing is bought.
+ */
+router.post('/puffle/v1/purchase', (req, res) => {
+    const { username } = req.player;
+    const puffleId = req.body?.puffleId;
+    const price = puffleCost(puffleId);
+    if (price === null) {
+        console.log(`[PUFFLE] ${username} purchase refused (unknown puffle ${JSON.stringify(String(puffleId)).slice(0, 40)})`);
+        return res.status(400).json({ code: 'UNKNOWN_PUFFLE' });
+    }
+    const name = cleanPuffleName(req.body?.name);
+    if (name === null) {
+        console.log(`[PUFFLE] ${username} purchase refused (name)`);
+        return res.status(400).json({ code: 'BAD_NAME' });
+    }
+
+    const bought = db.inTransaction(() => {
+        if (db.getPlayerCoins(username) < price) return null;
+        const id = randomBytes(16).toString('hex');
+        db.addPlayerCoins(username, -price);
+        db.addPuffle(username, id, puffleId, name);
+        return id;
+    });
+    if (bought) console.log(`[PUFFLE] ${username} bought ${puffleId} for ${price} coins`);
+    else console.log(`[PUFFLE] ${username} can't afford ${puffleId} (${price})`);
+
+    res.json({
+        inventory: db.getPuffleInventory(username),
+        purchasedId: bought,
+        newCoinTotal: db.getPlayerCoins(username)
+    });
+});
+
+/**
+ * POST /puffle/v1/rename
+ * Request: PuffleRenameRequest { id, name }
+ * Response: PuffleInventory
+ */
+router.post('/puffle/v1/rename', (req, res) => {
+    const { username } = req.player;
+    const id = req.body?.id;
+    const name = cleanPuffleName(req.body?.name);
+    if (!isOwnedPuffleId(id) || name === null) {
+        console.log(`[PUFFLE] ${username} rename refused`);
+        return res.status(400).json({ code: 'BAD_NAME' });
+    }
+    if (!db.renamePuffle(username, id, name)) {
+        return res.status(400).json({ code: 'UNKNOWN_PUFFLE' });
+    }
+    res.json(db.getPuffleInventory(username));
+});
+
+/**
+ * POST /puffle/v1/equip
+ * Request: PuffleEquipRequest { id }. An id the player doesn't own (or
+ * null) puts the puffle away, as the client's offline equip does.
+ * Response: PuffleInventory
+ */
+router.post('/puffle/v1/equip', (req, res) => {
+    const { username } = req.player;
+    const id = req.body?.id;
+    db.setEquippedPuffle(username, isOwnedPuffleId(id) ? id : null);
+    res.json(db.getPuffleInventory(username));
+});
+
+export default router;

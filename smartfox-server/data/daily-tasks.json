@@ -3486,7 +3486,7 @@
    "threshold": 1,
    "watchers": [
     {
-     "switch": "DivingPillarHide_Task",
+     "switch": "DivingPillarHide/DivingPillarHide_Task",
      "type": "switch"
     }
    ]

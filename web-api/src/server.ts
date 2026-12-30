@@ -365,8 +365,9 @@ app.post('/api/internal/identity', express.json(), (req, res) => {
 /**
  * POST /api/internal/appearance
  * The game server checks what a client says it looks like (colour, tube,
- * outfit) against what is saved for the account. Body: { swid }. Returns
- * { colour, tubeId, parts }, the worn items in the outfit endpoint's shape.
+ * outfit, puffle) against what is saved for the account. Body: { swid }.
+ * Returns { colour, tubeId, parts, puffleId, puffleName }, the worn items in
+ * the outfit endpoint's shape and the equipped puffle (null for none).
  */
 app.post('/api/internal/appearance', express.json(), (req, res) => {
     if (!isInternalRequest(req)) return res.status(403).json({ error: 'Forbidden' });
@@ -491,6 +492,7 @@ app.use(routes.minigameRoutes);
 app.use(routes.moderationRoutes);
 app.use(routes.disneystoreRoutes);
 app.use(routes.tubeRoutes);
+app.use(routes.puffleRoutes);
 app.use(routes.eventRoutes);
 app.use(routes.partyRoutes);
 app.use(routes.encryptionRoutes);

@@ -1,11 +1,11 @@
-// Colour, tube and outfit are what other players see of someone. The client
+// Colour, tube, outfit and puffle are what other players see of someone. The client
 // relays them itself (joinRoomData at login, user variables afterwards), so
 // a modified client could show items it doesn't own. The web API has what is
 // really saved for the account, so for signed logins the game server asks it
 // (fetchAppearance) and shows the saved values:
 // - at login the client's values are used straight away, as before, and
 //   corrected within a request if they differ from the saved ones;
-// - the outfit, colour and tube variables a client sets later are not
+// - the outfit, colour, tube and puffle variables a client sets later are not
 //   relayed. The saved values are, once the web API has answered, and only
 //   if they differ from what the room already shows.
 // Outfits are compared by what is worn (equipment id, definition and
@@ -30,6 +30,12 @@ export function variableEntry(name: string, kind: VariableKind, value: SFSValue)
       { type: SFSDataType.BOOL, value: false },
     ],
   };
+}
+
+function stringOrNull(name: string, value: string | undefined): SFSValue {
+  return value === undefined
+    ? variableEntry(name, "null", { type: SFSDataType.NULL, value: null })
+    : variableEntry(name, "string", { type: SFSDataType.UTF_STRING, value });
 }
 
 // A value with its keys sorted and nulls and empty arrays left out: the
@@ -90,6 +96,21 @@ export async function refreshAppearance(session: Session, send: (packet: Outgoin
     session.outfitJson = outfit;
     changed.push(variableEntry("outfit", "string", { type: SFSDataType.UTF_STRING, value: outfit }));
     names.push("outfit");
+  }
+  // The equipped puffle and its name; NULL takes a puffle away.
+  if (saved.puffleId !== undefined) {
+    const puffleId = saved.puffleId ?? undefined;
+    const puffleName = puffleId !== undefined ? saved.puffleName ?? undefined : undefined;
+    if (puffleName !== session.puffleName) {
+      session.puffleName = puffleName;
+      changed.push(stringOrNull("pufflename", puffleName));
+      names.push("pufflename");
+    }
+    if (puffleId !== session.puffleId) {
+      session.puffleId = puffleId;
+      changed.push(stringOrNull("puffle", puffleId));
+      names.push("puffle");
+    }
   }
   if (changed.length === 0) return;
 

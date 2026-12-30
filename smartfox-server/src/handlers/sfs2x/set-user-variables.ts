@@ -16,6 +16,7 @@ import { endShownState, holdsSeat } from "../../shown-state.ts";
 import type { HandlerContext } from "../context.ts";
 import { refreshAppearance, variableEntry } from "../../appearance.ts";
 import { isOwnerHiddenVariable } from "../../user-variables.ts";
+import puffles from "../../../data/puffles.json";
 
 // RequestType.SetUserVariables = 12. The request carries only "vl"; the
 // server broadcasts {u, vl} to everyone in the room, including the sender.
@@ -40,6 +41,7 @@ export function handleSetUserVariables(params: SFSObjectData, ctx: HandlerContex
     // A signed player's outfit, colour and tube come from the web API's record.
     if (saved.asked) void refreshAppearance(ctx.session, ctx.send, "variable set by the client");
     if (vl.value.length === 0) return;
+    trackPuffle(vl.value, ctx);
     // Decided before trackLocomotionState replaces the old "loc".
     const loc = locOf(vl.value);
     const keepsSeat = loc !== undefined && holdsSeat(ctx.session, loc);
@@ -76,17 +78,24 @@ export function handleSetUserVariables(params: SFSObjectData, ctx: HandlerContex
 }
 
 // The variables the client sets (SocketUserVars) and the type it sends
-// each as; colour, tube and outfit are SignedResponse JSON text. Any of
-// them may be NULL, which removes it. sess, con_prop and on_quest are set
-// by the server only; proto (PrototypeSetState) is never called. Everything else is dropped, so a modified client
-// can't rewrite variables other players' clients rely on.
+// each as; colour, tube and outfit are SignedResponse JSON text, puffle is
+// a PuffleCatalog id (data/puffles.json) and pufflename the name the player
+// gave it. NULL removes a variable. sess, con_prop and on_quest are
+// server-only; everything else is dropped.
 const CLIENT_VARIABLES: Record<string, VariableKind> = {
-  outfit: "string", colour: "string", tube: "string",
+  outfit: "string", puffle: "string", pufflename: "string", colour: "string", tube: "string",
   con: "object", bubble: "object",
   loc: "int", awayfromkeyboard: "int", tempheadstatus: "int",
 };
 const VALUE_TYPE: Partial<Record<VariableKind, SFSDataType>> = {
   null: SFSDataType.NULL, int: SFSDataType.INT, string: SFSDataType.UTF_STRING, object: SFSDataType.SFS_OBJECT,
+};
+const PUFFLE_IDS = new Set<string>(puffles.ids);
+// The web API's puffle name rule (utils/puffles.ts): 1 to 20 characters,
+// no control characters or "<" ">".
+const isPuffleName = (name: string) => {
+  const length = [...name].length;
+  return length >= 1 && length <= 20 && !/[\p{Cc}\p{Cf}<>]/u.test(name);
 };
 // con is {type, name}; bubble is {value, diveState}.
 const MAX_OBJECT_KEYS = 4;
@@ -105,6 +114,8 @@ function rejectVariable(v: SFSValue): string | null {
   if (kind?.type !== SFSDataType.VARIABLE_TYPE || !value) return `${name.value}: unknown type`;
   if (kind.value !== "null" && kind.value !== CLIENT_VARIABLES[name.value]) return `${name.value}: wrong type ${kind.value}`;
   if (value.type !== VALUE_TYPE[kind.value]) return `${name.value}: value doesn't match its type`;
+  if (name.value === "puffle" && kind.value === "string" && value.type === SFSDataType.UTF_STRING && !PUFFLE_IDS.has(value.value)) return "puffle: unsupported id";
+  if (name.value === "pufflename" && kind.value === "string" && value.type === SFSDataType.UTF_STRING && !isPuffleName(value.value)) return "pufflename: not a puffle name";
   if (value.type === SFSDataType.UTF_STRING && !fitsBytes(value.value, MAX_OUTFIT_BYTES)) return `${name.value}: too long`;
   if (value.type === SFSDataType.SFS_OBJECT) {
     const entries = Object.values(value.value);
@@ -172,6 +183,17 @@ function trackLocomotionState(vars: SFSValue[], ctx: HandlerContext, keepsSeat: 
   }
 }
 
+function trackPuffle(vars: SFSValue[], ctx: HandlerContext): void {
+  for (const v of vars) {
+    if (v.type !== SFSDataType.SFS_ARRAY) continue;
+    const [name, , value] = v.value;
+    if (name?.type !== SFSDataType.UTF_STRING) continue;
+    const text = value?.type === SFSDataType.UTF_STRING ? value.value : undefined;
+    if (name.value === "puffle") ctx.session.puffleId = text;
+    else if (name.value === "pufflename") ctx.session.puffleName = text;
+  }
+}
+
 // The client's type byte uses its own protocol's numbering. It's replaced
 // with the kind, so the echo is numbered for each recipient.
 function neutralizeVariableType(v: SFSValue, protocol: Protocol): SFSValue {
@@ -196,6 +218,13 @@ function neutralizeVariableType(v: SFSValue, protocol: Protocol): SFSValue {
 function unwrapSignedVariable(v: SFSValue, ctx: HandlerContext, saved: { asked: boolean }): SFSValue | null {
   if (v.type !== SFSDataType.SFS_ARRAY) return v;
   const [name, , value] = v.value;
+  // The puffle a signed player has out, and its name, are the web API's
+  // (the client saves an equip or rename there before setting these), so
+  // neither a value nor a NULL from the client is relayed.
+  if (ctx.session.signedLogin && name?.type === SFSDataType.UTF_STRING && (name.value === "puffle" || name.value === "pufflename")) {
+    saved.asked = true;
+    return null;
+  }
   if (name?.type !== SFSDataType.UTF_STRING || value?.type !== SFSDataType.UTF_STRING) return v;
   const json = value.value;
   const { session } = ctx;

@@ -124,7 +124,9 @@ export async function saveUnmute(m: { swid: string; by: string; byRank: MuteRank
   }
 }
 
-export type SavedAppearance = { colour: number; tubeId: number; parts: unknown[] };
+// puffleId and puffleName are null for no puffle, and undefined from a web
+// API without puffles (the puffle is then left as the client set it).
+export type SavedAppearance = { colour: number; tubeId: number; parts: unknown[]; puffleId?: string | null; puffleName?: string | null };
 
 /** The colour, tube and worn outfit saved for a swid, or null when unknown or the request failed. */
 export async function fetchAppearance(swid: string): Promise<SavedAppearance | null> {
@@ -138,7 +140,12 @@ export async function fetchAppearance(swid: string): Promise<SavedAppearance | n
     if (!res.ok) return null;
     const body = (await res.json()) as Partial<SavedAppearance>;
     if (!Number.isInteger(body.colour) || !Number.isInteger(body.tubeId) || !Array.isArray(body.parts)) return null;
-    return { colour: body.colour!, tubeId: body.tubeId!, parts: body.parts };
+    const saved: SavedAppearance = { colour: body.colour!, tubeId: body.tubeId!, parts: body.parts };
+    if (body.puffleId === null || typeof body.puffleId === "string") {
+      saved.puffleId = body.puffleId;
+      saved.puffleName = typeof body.puffleName === "string" && body.puffleId !== null ? body.puffleName : null;
+    }
+    return saved;
   } catch (err) {
     console.log(`[${new Date().toISOString()}] webapi-client: appearance request failed: ${(err as Error).message}`);
     return null;

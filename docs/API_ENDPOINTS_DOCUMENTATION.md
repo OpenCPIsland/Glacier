@@ -35,6 +35,7 @@ Additionally:
    - [Disney Store Endpoints](#disney-store-endpoints)
    - [IAP Endpoints](#iap-endpoints)
    - [Tube Endpoints](#tube-endpoints)
+   - [Puffle Endpoints](#puffle-endpoints)
    - [Event Endpoints](#event-endpoints)
    - [Encryption Endpoints](#encryption-endpoints)
    - [Membership Endpoints](#membership-endpoints)
@@ -218,6 +219,19 @@ Base URI configuration key: `cp-api-base-uri`
 |--------|------|-----------|-------------|
 | `PUT` | `/tube/v1/equip/{type}` | `EquipTubeOperation` | Equip snow tube. Stored per player (unknown tube ids are refused) and handed back as `selectedTubeId` in the room-join response. |
 
+### Puffle Endpoints
+
+OpenCPI's puffle screen. Responses are the client's `PuffleInventory` (`{ puffles: [{ id, puffleId, name }], equippedId }`) as plain JSON, not a SignedResponse. Prices come from `web-api/data/puffles.json` (the client's PuffleCatalog); names are 1 to 20 characters, without control characters or `<` `>`, and go through the chat filter (blocked words refuse the name, masked ones are stored masked).
+
+| Method | Path | Operation | Description |
+|--------|------|-----------|-------------|
+| `GET` | `/puffle/v1/inventory` | `GetPuffleInventoryOperation` | The player's puffles and the one they have out. |
+| `POST` | `/puffle/v1/purchase` | `PurchasePuffleOperation` | Body `{ puffleId, name, cost }`; the client's `cost` is ignored. Returns `{ inventory, purchasedId, newCoinTotal }`. Without the coins nothing is bought and `purchasedId` is null, as in the client's offline mode. Unknown puffles and unusable names are refused with 400. |
+| `POST` | `/puffle/v1/rename` | `RenamePuffleOperation` | Body `{ id, name }`. Only the player's own puffles. |
+| `POST` | `/puffle/v1/equip` | `EquipPuffleOperation` | Body `{ id }`. An id the player doesn't own, or null, puts the puffle away. |
+
+The equipped puffle is also part of `/api/internal/appearance`, so the game server shows the saved puffle and name (`puffle` and `pufflename` user variables) for signed logins, and player-data export/import carries a `Puffles` section in the client's `PuffleInventoryData` shape.
+
 ### Event Endpoints (Scheduled Events)
 
 | Method | Path | Operation | Description |
@@ -232,7 +246,7 @@ Base URI configuration key: `cp-api-base-uri`
 | `GET` | `/cdn/party-schedule.json` | Public, no auth, `Cache-Control: public, max-age=60`. `{ version: 1, mode: "auto" \| "party" \| "none", party: "<id>\|<name>" \| null, calendar: [{ id, name, start: "MM-DD", end: "MM-DD", calendar }], serverTime }`. `start` is inclusive and `end` exclusive (00:00 UTC); `end` before `start` wraps past the new year; `calendar: false` entries never run by date. In `party` mode `party` is the stored key even if a later calendar edit removed it. |
 | `GET` | `/api/internal/party` | Internal secret only. `{ mode, party, active: [key] }`. |
 | `POST` | `/api/internal/party-override` | Internal secret only. Body `{ mode: "auto" \| "party" \| "none", party?, setBy? }`; `party` takes a key, name or id. Returns the same shape as the GET. 400 `bad mode`, or 400 `unknown party` with `valid` (names). |
-| `POST` | `/api/internal/appearance` | Internal secret only. Body `{ swid }`. Returns `{ colour, tubeId, parts }`: the saved colour, equipped tube and worn items (the outfit endpoint's shape). The game server checks what a client says it looks like against it. |
+| `POST` | `/api/internal/appearance` | Internal secret only. Body `{ swid }`. Returns `{ colour, tubeId, parts, puffleId, puffleName }`: the saved colour, equipped tube, worn items (the outfit endpoint's shape) and equipped puffle (null for none). The game server checks what a client says it looks like against it. |
 | `POST` | `/api/internal/banned` | Internal secret only. Body `{ swids }` (at most 10000). Returns `{ banned }`, the swids with an active ban or lock. |
 
 ### Encryption Endpoints

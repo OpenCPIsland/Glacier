@@ -433,6 +433,21 @@ function initializeDatabase() {
         )
     `);
 
+    // Puffles - each one bought from the puffle screen (PuffleCatalog), with
+    // the name the player gave it. id is the client's own puffle id (32 hex
+    // characters); the equipped one is players.equipped_puffle.
+    db.exec(`
+        CREATE TABLE IF NOT EXISTS owned_puffles (
+            username TEXT NOT NULL,
+            id TEXT NOT NULL,
+            puffle_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (username, id),
+            FOREIGN KEY (username) REFERENCES players(username) ON DELETE CASCADE
+        )
+    `);
+
     // Igloo data - player's igloo settings
     db.exec(`
         CREATE TABLE IF NOT EXISTS igloo_data (
@@ -541,6 +556,8 @@ function initializeDatabase() {
     if (!playerCols.includes('role')) db.exec("ALTER TABLE players ADD COLUMN role TEXT DEFAULT 'player'");
     // Equipped snow tube, handed back as JoinRoomData.selectedTubeId.
     if (!playerCols.includes('equipped_tube')) db.exec("ALTER TABLE players ADD COLUMN equipped_tube INTEGER DEFAULT 0");
+    // The owned_puffles id of the puffle following the player, or NULL.
+    if (!playerCols.includes('equipped_puffle')) db.exec("ALTER TABLE players ADD COLUMN equipped_puffle TEXT");
     // Set by a player's first-ever daily spin, so the first-time reward (which
     // shares the respin's outcome id and leaves the day open for that respin)
     // can't repeat. Rows from before the column that have spun get it here.
@@ -1943,6 +1960,44 @@ function setEquippedTube(username, tubeId) {
 function getEquippedTube(username) {
     const row = db.prepare('SELECT equipped_tube FROM players WHERE username = ?').get(username);
     return row?.equipped_tube ?? 0;
+}
+
+/**
+ * The player's puffles in the client's PuffleInventory shape:
+ * { puffles: [{ id, puffleId, name }], equippedId }, oldest first.
+ */
+function getPuffleInventory(username) {
+    getOrCreatePlayer(username);
+    const puffles = db.prepare('SELECT id, puffle_id, name FROM owned_puffles WHERE username = ? ORDER BY created_at, rowid').all(username)
+        .map(r => ({ id: r.id, puffleId: r.puffle_id, name: r.name }));
+    const row = db.prepare('SELECT equipped_puffle FROM players WHERE username = ?').get(username);
+    const equippedId = puffles.some(p => p.id === row?.equipped_puffle) ? row.equipped_puffle : null;
+    return { puffles, equippedId };
+}
+
+function addPuffle(username, id, puffleId, name) {
+    getOrCreatePlayer(username);
+    db.prepare('INSERT INTO owned_puffles (username, id, puffle_id, name, created_at) VALUES (?, ?, ?, ?, ?)').run(username, id, puffleId, name, Date.now());
+}
+
+/** Renames one of the player's puffles; false if they don't own it. */
+function renamePuffle(username, id, name) {
+    return db.prepare('UPDATE owned_puffles SET name = ? WHERE username = ? AND id = ?').run(name, username, id).changes > 0;
+}
+
+/** Equips one of the player's puffles, or none for an id they don't own (or null). */
+function setEquippedPuffle(username, id) {
+    getOrCreatePlayer(username);
+    const owned = id !== null && !!db.prepare('SELECT 1 FROM owned_puffles WHERE username = ? AND id = ?').get(username, id);
+    db.prepare('UPDATE players SET equipped_puffle = ? WHERE username = ?').run(owned ? id : null, username);
+}
+
+/** The equipped puffle's catalog id and name, or null when none is out. */
+function getEquippedPuffle(username) {
+    const row = db.prepare(`SELECT o.puffle_id, o.name FROM players p
+        JOIN owned_puffles o ON o.username = p.username AND o.id = p.equipped_puffle
+        WHERE p.username = ?`).get(username);
+    return row ? { puffleId: row.puffle_id, name: row.name } : null;
 }
 
 function addCollectibleCurrency(username, currencyType, amount) {
@@ -3656,6 +3711,13 @@ export {
     addStructurePurchaseRight,
     setEquippedTube,
     getEquippedTube,
+
+    // Puffles
+    getPuffleInventory,
+    addPuffle,
+    renamePuffle,
+    setEquippedPuffle,
+    getEquippedPuffle,
     addCollectibleCurrency,
     
     // Quests
