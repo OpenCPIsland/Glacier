@@ -229,8 +229,9 @@ OpenCPI's puffle screen. Responses are the client's `PuffleInventory` (`{ puffle
 | `POST` | `/puffle/v1/purchase` | `PurchasePuffleOperation` | Body `{ puffleId, name, cost }`; the client's `cost` is ignored. Returns `{ inventory, purchasedId, newCoinTotal }`. Without the coins nothing is bought and `purchasedId` is null, as in the client's offline mode. Unknown puffles and unusable names are refused with 400. |
 | `POST` | `/puffle/v1/rename` | `RenamePuffleOperation` | Body `{ id, name }`. Only the player's own puffles. |
 | `POST` | `/puffle/v1/equip` | `EquipPuffleOperation` | Body `{ id }`. An id the player doesn't own, or null, puts the puffle away. |
+| `POST` | `/puffle/v1/outfit` | `EquipPuffleOutfitOperation` | Body `{ outfit }`. Puts a head item on the puffle that is out (ids in `data/puffles.json` `outfits`, all free); any other id, or null, takes it off. Each puffle keeps its own head item (`outfit` on each entry of `puffles`); with no puffle out nothing changes. Returns the PuffleInventory, whose `equippedOutfit` is the head item of the puffle that is out. |
 
-The equipped puffle is also part of `/api/internal/appearance`, so the game server shows the saved puffle and name (`puffle` and `pufflename` user variables) for signed logins, and player-data export/import carries a `Puffles` section in the client's `PuffleInventoryData` shape.
+The equipped puffle is also part of `/api/internal/appearance`, so the game server shows the saved puffle, name and head item (`puffle`, `pufflename` and `puffleoutfit` user variables) for signed logins, and player-data export/import carries a `Puffles` section in the client's `PuffleInventoryData` shape (each puffle with its `outfit`).
 
 ### Event Endpoints (Scheduled Events)
 
@@ -246,7 +247,7 @@ The equipped puffle is also part of `/api/internal/appearance`, so the game serv
 | `GET` | `/cdn/party-schedule.json` | Public, no auth, `Cache-Control: public, max-age=60`. `{ version: 1, mode: "auto" \| "party" \| "none", party: "<id>\|<name>" \| null, calendar: [{ id, name, start: "MM-DD", end: "MM-DD", calendar }], serverTime }`. `start` is inclusive and `end` exclusive (00:00 UTC); `end` before `start` wraps past the new year; `calendar: false` entries never run by date. In `party` mode `party` is the stored key even if a later calendar edit removed it. |
 | `GET` | `/api/internal/party` | Internal secret only. `{ mode, party, active: [key] }`. |
 | `POST` | `/api/internal/party-override` | Internal secret only. Body `{ mode: "auto" \| "party" \| "none", party?, setBy? }`; `party` takes a key, name or id. Returns the same shape as the GET. 400 `bad mode`, or 400 `unknown party` with `valid` (names). |
-| `POST` | `/api/internal/appearance` | Internal secret only. Body `{ swid }`. Returns `{ colour, tubeId, parts, puffleId, puffleName }`: the saved colour, equipped tube, worn items (the outfit endpoint's shape) and equipped puffle (null for none). The game server checks what a client says it looks like against it. |
+| `POST` | `/api/internal/appearance` | Internal secret only. Body `{ swid }`. Returns `{ colour, tubeId, parts, puffleId, puffleName, puffleOutfit }`: the saved colour, equipped tube, worn items (the outfit endpoint's shape), equipped puffle (null for none) and its head item (null for none). The game server checks what a client says it looks like against it. |
 | `POST` | `/api/internal/banned` | Internal secret only. Body `{ swids }` (at most 10000). Returns `{ banned }`, the swids with an active ban or lock. |
 
 ### Encryption Endpoints

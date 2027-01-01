@@ -126,7 +126,9 @@ export async function saveUnmute(m: { swid: string; by: string; byRank: MuteRank
 
 // puffleId and puffleName are null for no puffle, and undefined from a web
 // API without puffles (the puffle is then left as the client set it).
-export type SavedAppearance = { colour: number; tubeId: number; parts: unknown[]; puffleId?: string | null; puffleName?: string | null };
+// puffleOutfit is null for no head item, undefined from a web API without
+// puffle outfits.
+export type SavedAppearance = { colour: number; tubeId: number; parts: unknown[]; puffleId?: string | null; puffleName?: string | null; puffleOutfit?: string | null };
 
 /** The colour, tube and worn outfit saved for a swid, or null when unknown or the request failed. */
 export async function fetchAppearance(swid: string): Promise<SavedAppearance | null> {
@@ -144,6 +146,9 @@ export async function fetchAppearance(swid: string): Promise<SavedAppearance | n
     if (body.puffleId === null || typeof body.puffleId === "string") {
       saved.puffleId = body.puffleId;
       saved.puffleName = typeof body.puffleName === "string" && body.puffleId !== null ? body.puffleName : null;
+    }
+    if (body.puffleOutfit === null || typeof body.puffleOutfit === "string") {
+      saved.puffleOutfit = body.puffleOutfit;
     }
     return saved;
   } catch (err) {

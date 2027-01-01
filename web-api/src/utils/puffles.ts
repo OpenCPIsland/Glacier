@@ -4,10 +4,17 @@ import puffles from "../../data/puffles.json";
 import { filterText } from "../services/moderation.ts";
 
 const PRICES: Record<string, number> = puffles.puffles;
+// The head items puffles can wear (the client's PuffleOutfitCatalog ids). All free.
+const OUTFITS = new Set<string>(puffles.outfits);
 
 /** The coin price of a puffle the game sells, or null for an id it doesn't. */
 export function puffleCost(puffleId: unknown): number | null {
     return typeof puffleId === "string" && Object.hasOwn(PRICES, puffleId) ? PRICES[puffleId]! : null;
+}
+
+/** Whether an id is a head item puffles can wear. */
+export function isPuffleOutfit(outfit: unknown): outfit is string {
+    return typeof outfit === "string" && OUTFITS.has(outfit);
 }
 
 export const MAX_PUFFLE_NAME = 20;

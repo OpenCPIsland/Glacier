@@ -558,6 +558,15 @@ function initializeDatabase() {
     if (!playerCols.includes('equipped_tube')) db.exec("ALTER TABLE players ADD COLUMN equipped_tube INTEGER DEFAULT 0");
     // The owned_puffles id of the puffle following the player, or NULL.
     if (!playerCols.includes('equipped_puffle')) db.exec("ALTER TABLE players ADD COLUMN equipped_puffle TEXT");
+    // The head item from before head items were per puffle; only read once, to move it onto the puffle that was out.
+    if (!playerCols.includes('equipped_puffle_outfit')) db.exec("ALTER TABLE players ADD COLUMN equipped_puffle_outfit TEXT");
+    // The PuffleOutfitCatalog id of the head item each puffle wears, or NULL.
+    const ownedPuffleCols = db.prepare("SELECT name FROM pragma_table_info('owned_puffles')").all().map(c => c.name);
+    if (!ownedPuffleCols.includes('outfit')) {
+        db.exec("ALTER TABLE owned_puffles ADD COLUMN outfit TEXT");
+        db.exec("UPDATE owned_puffles SET outfit = (SELECT p.equipped_puffle_outfit FROM players p WHERE p.username = owned_puffles.username AND p.equipped_puffle = owned_puffles.id)");
+        db.exec("UPDATE players SET equipped_puffle_outfit = NULL");
+    }
     // Set by a player's first-ever daily spin, so the first-time reward (which
     // shares the respin's outcome id and leaves the day open for that respin)
     // can't repeat. Rows from before the column that have spun get it here.
@@ -1964,15 +1973,30 @@ function getEquippedTube(username) {
 
 /**
  * The player's puffles in the client's PuffleInventory shape:
- * { puffles: [{ id, puffleId, name }], equippedId }, oldest first.
+ * { puffles: [{ id, puffleId, name, outfit }], equippedId, equippedOutfit }, oldest first.
+ * equippedOutfit is the head item of the puffle that is out.
  */
 function getPuffleInventory(username) {
     getOrCreatePlayer(username);
-    const puffles = db.prepare('SELECT id, puffle_id, name FROM owned_puffles WHERE username = ? ORDER BY created_at, rowid').all(username)
-        .map(r => ({ id: r.id, puffleId: r.puffle_id, name: r.name }));
+    const puffles = db.prepare('SELECT id, puffle_id, name, outfit FROM owned_puffles WHERE username = ? ORDER BY created_at, rowid').all(username)
+        .map(r => ({ id: r.id, puffleId: r.puffle_id, name: r.name, outfit: r.outfit ?? null }));
     const row = db.prepare('SELECT equipped_puffle FROM players WHERE username = ?').get(username);
-    const equippedId = puffles.some(p => p.id === row?.equipped_puffle) ? row.equipped_puffle : null;
-    return { puffles, equippedId };
+    const equipped = puffles.find(p => p.id === row?.equipped_puffle) ?? null;
+    return { puffles, equippedId: equipped ? equipped.id : null, equippedOutfit: equipped ? equipped.outfit : null };
+}
+
+/** Sets the head item of the puffle that is out (a checked outfit id), or none for null. No puffle out: nothing changes. */
+function setEquippedPuffleOutfit(username, outfit) {
+    getOrCreatePlayer(username);
+    db.prepare('UPDATE owned_puffles SET outfit = ? WHERE username = ? AND id = (SELECT equipped_puffle FROM players WHERE username = ?)').run(outfit, username, username);
+}
+
+/** The head item of the puffle that is out, or null. */
+function getEquippedPuffleOutfit(username) {
+    const row = db.prepare(`SELECT o.outfit FROM players p
+        JOIN owned_puffles o ON o.username = p.username AND o.id = p.equipped_puffle
+        WHERE p.username = ?`).get(username);
+    return row?.outfit ?? null;
 }
 
 function addPuffle(username, id, puffleId, name) {
@@ -3718,6 +3742,8 @@ export {
     renamePuffle,
     setEquippedPuffle,
     getEquippedPuffle,
+    setEquippedPuffleOutfit,
+    getEquippedPuffleOutfit,
     addCollectibleCurrency,
     
     // Quests

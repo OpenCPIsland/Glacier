@@ -36,6 +36,7 @@ export function buildUserVariablesArray(session: Session, forOwner = false): SFS
   if (session.outfitJson !== undefined) varList.putSFSArray(stringVar("outfit", session.outfitJson));
   if (session.puffleId !== undefined) varList.putSFSArray(stringVar("puffle", session.puffleId));
   if (session.puffleName !== undefined) varList.putSFSArray(stringVar("pufflename", session.puffleName));
+  if (session.puffleOutfit !== undefined) varList.putSFSArray(stringVar("puffleoutfit", session.puffleOutfit));
   if (!forOwner) {
     varList.putSFSArray(intVar("colour", session.colour ?? 0));
     varList.putSFSArray(intVar("tube", session.selectedTubeId ?? 0));

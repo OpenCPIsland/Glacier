@@ -37,5 +37,28 @@
     "snowman",
     "yellow_unicorn",
     "green_alien"
+  ],
+  "outfits": [
+    "blue_earmuffs",
+    "chef_hat",
+    "crown",
+    "golden_headphones",
+    "green_headphones",
+    "mining_helmet",
+    "mini_polka_dot_hat",
+    "night_cap",
+    "ninja_mask",
+    "pharaoh_hat",
+    "pink_bow",
+    "pirate_hat",
+    "polka_dot_pirate",
+    "princess_braid",
+    "princess_cap",
+    "quasar_helmet",
+    "rainbow_fro",
+    "saucepot_hat",
+    "squid_lid",
+    "the_stone_age_roller",
+    "tiara"
   ]
 }

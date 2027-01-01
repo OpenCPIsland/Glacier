@@ -9,17 +9,18 @@
  * - POST /puffle/v1/purchase  - Buy and name a puffle (PurchasePuffleOperation)
  * - POST /puffle/v1/rename    - Rename an owned puffle (RenamePuffleOperation)
  * - POST /puffle/v1/equip     - Take a puffle out, or put it away (EquipPuffleOperation)
+ * - POST /puffle/v1/outfit    - Put a head item on the puffle, or take it off (EquipPuffleOutfitOperation)
  */
 
 import express from "express";
 import { randomBytes } from "node:crypto";
 const router = express.Router();
 import * as db from "../database.ts";
-import { puffleCost, cleanPuffleName, isOwnedPuffleId } from "../utils/puffles.ts";
+import { puffleCost, cleanPuffleName, isOwnedPuffleId, isPuffleOutfit } from "../utils/puffles.ts";
 
 /**
  * GET /puffle/v1/inventory
- * Response: PuffleInventory { puffles: [{ id, puffleId, name }], equippedId }
+ * Response: PuffleInventory { puffles: [{ id, puffleId, name, outfit }], equippedId, equippedOutfit }
  */
 router.get('/puffle/v1/inventory', (req, res) => {
     const { username } = req.player;
@@ -94,6 +95,21 @@ router.post('/puffle/v1/equip', (req, res) => {
     const { username } = req.player;
     const id = req.body?.id;
     db.setEquippedPuffle(username, isOwnedPuffleId(id) ? id : null);
+    res.json(db.getPuffleInventory(username));
+});
+
+/**
+ * POST /puffle/v1/outfit
+ * Request: PuffleOutfitEquipRequest { outfit }. The head item goes on the
+ * puffle that is out (each puffle keeps its own); with none out nothing
+ * changes. Head items are free and all unlocked; an id that isn't one (or
+ * null) takes the head item off.
+ * Response: PuffleInventory
+ */
+router.post('/puffle/v1/outfit', (req, res) => {
+    const { username } = req.player;
+    const outfit = req.body?.outfit;
+    db.setEquippedPuffleOutfit(username, isPuffleOutfit(outfit) ? outfit : null);
     res.json(db.getPuffleInventory(username));
 });
 

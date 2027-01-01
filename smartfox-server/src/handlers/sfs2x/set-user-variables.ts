@@ -79,11 +79,12 @@ export function handleSetUserVariables(params: SFSObjectData, ctx: HandlerContex
 
 // The variables the client sets (SocketUserVars) and the type it sends
 // each as; colour, tube and outfit are SignedResponse JSON text, puffle is
-// a PuffleCatalog id (data/puffles.json) and pufflename the name the player
-// gave it. NULL removes a variable. sess, con_prop and on_quest are
+// a PuffleCatalog id (data/puffles.json), pufflename the name the player
+// gave it and puffleoutfit a PuffleOutfitCatalog id (data/puffles.json
+// outfits). NULL removes a variable. sess, con_prop and on_quest are
 // server-only; everything else is dropped.
 const CLIENT_VARIABLES: Record<string, VariableKind> = {
-  outfit: "string", puffle: "string", pufflename: "string", colour: "string", tube: "string",
+  outfit: "string", puffle: "string", pufflename: "string", puffleoutfit: "string", colour: "string", tube: "string",
   con: "object", bubble: "object",
   loc: "int", awayfromkeyboard: "int", tempheadstatus: "int",
 };
@@ -91,6 +92,7 @@ const VALUE_TYPE: Partial<Record<VariableKind, SFSDataType>> = {
   null: SFSDataType.NULL, int: SFSDataType.INT, string: SFSDataType.UTF_STRING, object: SFSDataType.SFS_OBJECT,
 };
 const PUFFLE_IDS = new Set<string>(puffles.ids);
+const PUFFLE_OUTFIT_IDS = new Set<string>(puffles.outfits);
 // The web API's puffle name rule (utils/puffles.ts): 1 to 20 characters,
 // no control characters or "<" ">".
 const isPuffleName = (name: string) => {
@@ -116,6 +118,7 @@ function rejectVariable(v: SFSValue): string | null {
   if (value.type !== VALUE_TYPE[kind.value]) return `${name.value}: value doesn't match its type`;
   if (name.value === "puffle" && kind.value === "string" && value.type === SFSDataType.UTF_STRING && !PUFFLE_IDS.has(value.value)) return "puffle: unsupported id";
   if (name.value === "pufflename" && kind.value === "string" && value.type === SFSDataType.UTF_STRING && !isPuffleName(value.value)) return "pufflename: not a puffle name";
+  if (name.value === "puffleoutfit" && kind.value === "string" && value.type === SFSDataType.UTF_STRING && !PUFFLE_OUTFIT_IDS.has(value.value)) return "puffleoutfit: unsupported id";
   if (value.type === SFSDataType.UTF_STRING && !fitsBytes(value.value, MAX_OUTFIT_BYTES)) return `${name.value}: too long`;
   if (value.type === SFSDataType.SFS_OBJECT) {
     const entries = Object.values(value.value);
@@ -191,6 +194,7 @@ function trackPuffle(vars: SFSValue[], ctx: HandlerContext): void {
     const text = value?.type === SFSDataType.UTF_STRING ? value.value : undefined;
     if (name.value === "puffle") ctx.session.puffleId = text;
     else if (name.value === "pufflename") ctx.session.puffleName = text;
+    else if (name.value === "puffleoutfit") ctx.session.puffleOutfit = text;
   }
 }
 
@@ -218,10 +222,10 @@ function neutralizeVariableType(v: SFSValue, protocol: Protocol): SFSValue {
 function unwrapSignedVariable(v: SFSValue, ctx: HandlerContext, saved: { asked: boolean }): SFSValue | null {
   if (v.type !== SFSDataType.SFS_ARRAY) return v;
   const [name, , value] = v.value;
-  // The puffle a signed player has out, and its name, are the web API's
-  // (the client saves an equip or rename there before setting these), so
-  // neither a value nor a NULL from the client is relayed.
-  if (ctx.session.signedLogin && name?.type === SFSDataType.UTF_STRING && (name.value === "puffle" || name.value === "pufflename")) {
+  // The puffle a signed player has out, its name and its head item are the
+  // web API's (the client saves an equip, rename or outfit there before
+  // setting these), so neither a value nor a NULL from the client is relayed.
+  if (ctx.session.signedLogin && name?.type === SFSDataType.UTF_STRING && (name.value === "puffle" || name.value === "pufflename" || name.value === "puffleoutfit")) {
     saved.asked = true;
     return null;
   }

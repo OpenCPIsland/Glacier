@@ -112,6 +112,15 @@ export async function refreshAppearance(session: Session, send: (packet: Outgoin
       names.push("puffle");
     }
   }
+  // The head item the puffle wears; NULL takes it off.
+  if (saved.puffleOutfit !== undefined) {
+    const puffleOutfit = saved.puffleOutfit ?? undefined;
+    if (puffleOutfit !== session.puffleOutfit) {
+      session.puffleOutfit = puffleOutfit;
+      changed.push(stringOrNull("puffleoutfit", puffleOutfit));
+      names.push("puffleoutfit");
+    }
+  }
   if (changed.length === 0) return;
 
   console.log(`[${new Date().toISOString()}] ${session.swid} - ${names.join(", ")} set to the saved value (${why})`);

@@ -18,6 +18,8 @@ export class Session {
   // The puffle following the player and its name ("puffle", "pufflename").
   puffleId: string | undefined;
   puffleName: string | undefined;
+  // The head item the puffle wears ("puffleoutfit", data/puffles.json outfits).
+  puffleOutfit: string | undefined;
   colour: number | undefined;
   selectedTubeId: number | undefined;
   // The top-level swid of SignedResponse<JoinRoomData>.

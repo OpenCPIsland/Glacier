@@ -366,8 +366,9 @@ app.post('/api/internal/identity', express.json(), (req, res) => {
  * POST /api/internal/appearance
  * The game server checks what a client says it looks like (colour, tube,
  * outfit, puffle) against what is saved for the account. Body: { swid }.
- * Returns { colour, tubeId, parts, puffleId, puffleName }, the worn items in
- * the outfit endpoint's shape and the equipped puffle (null for none).
+ * Returns { colour, tubeId, parts, puffleId, puffleName, puffleOutfit }, the
+ * worn items in the outfit endpoint's shape, the equipped puffle (null for
+ * none) and the head item it wears (null for none).
  */
 app.post('/api/internal/appearance', express.json(), (req, res) => {
     if (!isInternalRequest(req)) return res.status(403).json({ error: 'Forbidden' });

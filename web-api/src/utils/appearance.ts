@@ -27,7 +27,7 @@ export function outfitParts(username: string): OutfitPart[] {
 
 export const DEFAULT_COLOUR = 6;
 
-export function appearanceOf(username: string): { colour: number; tubeId: number; parts: OutfitPart[]; puffleId: string | null; puffleName: string | null } {
+export function appearanceOf(username: string): { colour: number; tubeId: number; parts: OutfitPart[]; puffleId: string | null; puffleName: string | null; puffleOutfit: string | null } {
     const puffle = db.getEquippedPuffle(username);
     return {
         colour: db.getPlayerProfile(username).colour ?? DEFAULT_COLOUR,
@@ -35,5 +35,6 @@ export function appearanceOf(username: string): { colour: number; tubeId: number
         parts: outfitParts(username),
         puffleId: puffle?.puffleId ?? null,
         puffleName: puffle?.name ?? null,
+        puffleOutfit: db.getEquippedPuffleOutfit(username),
     };
 }
