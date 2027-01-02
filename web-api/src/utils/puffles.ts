@@ -4,6 +4,8 @@ import puffles from "../../data/puffles.json";
 import { filterText } from "../services/moderation.ts";
 
 const PRICES: Record<string, number> = puffles.puffles;
+/** How many puffles one account can own (the client's PuffleConfig MaxOwnedPuffles). */
+export const MAX_OWNED_PUFFLES: number = puffles.maxOwned;
 // The head items puffles can wear (the client's PuffleOutfitCatalog ids). All free.
 const OUTFITS = new Set<string>(puffles.outfits);
 

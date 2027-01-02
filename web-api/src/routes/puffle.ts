@@ -20,7 +20,7 @@ import express from "express";
 import { randomBytes } from "node:crypto";
 const router = express.Router();
 import * as db from "../database.ts";
-import { puffleCost, cleanPuffleName, isOwnedPuffleId, isPuffleOutfit } from "../utils/puffles.ts";
+import { puffleCost, cleanPuffleName, isOwnedPuffleId, isPuffleOutfit, MAX_OWNED_PUFFLES } from "../utils/puffles.ts";
 
 /**
  * GET /puffle/v1/inventory
@@ -36,8 +36,8 @@ router.get('/puffle/v1/inventory', (req, res) => {
  * Request: PufflePurchaseRequest { puffleId, name, cost }. The price is the
  * server's own (data/puffles.json); the client's cost is ignored.
  * Response: PufflePurchaseResponse { inventory, purchasedId, newCoinTotal }.
- * Like the client's offline purchase, a player who can't afford it gets
- * purchasedId null and nothing is bought.
+ * Like the client's offline purchase, a player who can't afford it, or who
+ * already owns MAX_OWNED_PUFFLES, gets purchasedId null and nothing is bought.
  */
 router.post('/puffle/v1/purchase', (req, res) => {
     const { username } = req.player;
@@ -55,13 +55,14 @@ router.post('/puffle/v1/purchase', (req, res) => {
 
     const bought = db.inTransaction(() => {
         if (db.getPlayerCoins(username) < price) return null;
+        if (db.getPuffleInventory(username).puffles.length >= MAX_OWNED_PUFFLES) return null;
         const id = randomBytes(16).toString('hex');
         db.addPlayerCoins(username, -price);
         db.addPuffle(username, id, puffleId, name);
         return id;
     });
     if (bought) console.log(`[PUFFLE] ${username} bought ${puffleId} for ${price} coins`);
-    else console.log(`[PUFFLE] ${username} can't afford ${puffleId} (${price})`);
+    else console.log(`[PUFFLE] ${username} can't buy ${puffleId} (${price} coins, or at the ${MAX_OWNED_PUFFLES} puffle limit)`);
 
     res.json({
         inventory: db.getPuffleInventory(username),

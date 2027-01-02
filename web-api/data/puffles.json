@@ -1,4 +1,5 @@
 {
+  "maxOwned": 100,
   "puffles": {
     "cat": 800,
     "blue": 400,
