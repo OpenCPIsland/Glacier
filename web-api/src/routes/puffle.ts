@@ -8,6 +8,7 @@
  * - GET  /puffle/v1/inventory - Get owned puffles (GetPuffleInventoryOperation)
  * - POST /puffle/v1/purchase  - Buy and name a puffle (PurchasePuffleOperation)
  * - POST /puffle/v1/rename    - Rename an owned puffle (RenamePuffleOperation)
+ * - POST /puffle/v1/free     - Send an owned puffle back to the Puffle Wilds (FreePuffleOperation)
  * - POST /puffle/v1/equip     - Take a puffle out, or put it away (EquipPuffleOperation)
  * - POST /puffle/v1/outfit    - Put a head item on the puffle, or take it off (EquipPuffleOutfitOperation)
  */
@@ -82,6 +83,23 @@ router.post('/puffle/v1/rename', (req, res) => {
     if (!db.renamePuffle(username, id, name)) {
         return res.status(400).json({ code: 'UNKNOWN_PUFFLE' });
     }
+    res.json(db.getPuffleInventory(username));
+});
+
+/**
+ * POST /puffle/v1/free
+ * Request: PuffleFreeRequest { id }. Removes the puffle from the account;
+ * if it was out it is put away.
+ * Response: PuffleInventory
+ */
+router.post('/puffle/v1/free', (req, res) => {
+    const { username } = req.player;
+    const id = req.body?.id;
+    if (!isOwnedPuffleId(id) || !db.freePuffle(username, id)) {
+        console.log(`[PUFFLE] ${username} free refused`);
+        return res.status(400).json({ code: 'UNKNOWN_PUFFLE' });
+    }
+    console.log(`[PUFFLE] ${username} freed a puffle`);
     res.json(db.getPuffleInventory(username));
 });
 

@@ -2009,6 +2009,14 @@ function renamePuffle(username, id, name) {
     return db.prepare('UPDATE owned_puffles SET name = ? WHERE username = ? AND id = ?').run(name, username, id).changes > 0;
 }
 
+/** Removes one of the player's puffles (putting it away first if it was out); false if they don't own it. */
+function freePuffle(username, id) {
+    return inTransaction(() => {
+        db.prepare('UPDATE players SET equipped_puffle = NULL WHERE username = ? AND equipped_puffle = ?').run(username, id);
+        return db.prepare('DELETE FROM owned_puffles WHERE username = ? AND id = ?').run(username, id).changes > 0;
+    });
+}
+
 /** Equips one of the player's puffles, or none for an id they don't own (or null). */
 function setEquippedPuffle(username, id) {
     getOrCreatePlayer(username);
@@ -3740,6 +3748,7 @@ export {
     getPuffleInventory,
     addPuffle,
     renamePuffle,
+    freePuffle,
     setEquippedPuffle,
     getEquippedPuffle,
     setEquippedPuffleOutfit,
