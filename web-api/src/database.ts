@@ -558,6 +558,8 @@ function initializeDatabase() {
     if (!playerCols.includes('equipped_tube')) db.exec("ALTER TABLE players ADD COLUMN equipped_tube INTEGER DEFAULT 0");
     // The owned_puffles id of the puffle following the player, or NULL.
     if (!playerCols.includes('equipped_puffle')) db.exec("ALTER TABLE players ADD COLUMN equipped_puffle TEXT");
+    // 1 when the player's puffles roam free in their igloo (the igloo edit toggle).
+    if (!playerCols.includes('puffles_roam')) db.exec("ALTER TABLE players ADD COLUMN puffles_roam INTEGER DEFAULT 0");
     // The head item from before head items were per puffle; only read once, to move it onto the puffle that was out.
     if (!playerCols.includes('equipped_puffle_outfit')) db.exec("ALTER TABLE players ADD COLUMN equipped_puffle_outfit TEXT");
     // The PuffleOutfitCatalog id of the head item each puffle wears, or NULL.
@@ -2022,6 +2024,17 @@ function setEquippedPuffle(username, id) {
     getOrCreatePlayer(username);
     const owned = id !== null && !!db.prepare('SELECT 1 FROM owned_puffles WHERE username = ? AND id = ?').get(username, id);
     db.prepare('UPDATE players SET equipped_puffle = ? WHERE username = ?').run(owned ? id : null, username);
+}
+
+/** Whether the player's puffles roam free in their igloo. */
+function getPuffleRoaming(username) {
+    getOrCreatePlayer(username);
+    return db.prepare('SELECT puffles_roam FROM players WHERE username = ?').get(username)?.puffles_roam === 1;
+}
+
+function setPuffleRoaming(username, enabled) {
+    getOrCreatePlayer(username);
+    db.prepare('UPDATE players SET puffles_roam = ? WHERE username = ?').run(enabled ? 1 : 0, username);
 }
 
 /** The equipped puffle's catalog id and name, or null when none is out. */
@@ -3749,6 +3762,8 @@ export {
     addPuffle,
     renamePuffle,
     freePuffle,
+    getPuffleRoaming,
+    setPuffleRoaming,
     setEquippedPuffle,
     getEquippedPuffle,
     setEquippedPuffleOutfit,

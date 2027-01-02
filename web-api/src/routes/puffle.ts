@@ -10,6 +10,9 @@
  * - POST /puffle/v1/rename    - Rename an owned puffle (RenamePuffleOperation)
  * - POST /puffle/v1/free     - Send an owned puffle back to the Puffle Wilds (FreePuffleOperation)
  * - POST /puffle/v1/equip     - Take a puffle out, or put it away (EquipPuffleOperation)
+ * - GET  /puffle/v1/roaming        - Whether the player's puffles roam in their igloo (GetPuffleRoamingOperation)
+ * - POST /puffle/v1/roaming        - Turn igloo roaming on or off (SetPuffleRoamingOperation)
+ * - GET  /puffle/v1/roaming/:owner - An igloo owner's roaming puffles, for visitors (GetOwnerRoamingPufflesOperation)
  * - POST /puffle/v1/outfit    - Put a head item on the puffle, or take it off (EquipPuffleOutfitOperation)
  */
 
@@ -129,6 +132,40 @@ router.post('/puffle/v1/outfit', (req, res) => {
     const outfit = req.body?.outfit;
     db.setEquippedPuffleOutfit(username, isPuffleOutfit(outfit) ? outfit : null);
     res.json(db.getPuffleInventory(username));
+});
+
+/**
+ * GET /puffle/v1/roaming
+ * Response: PuffleRoaming { enabled }
+ */
+router.get('/puffle/v1/roaming', (req, res) => {
+    const { username } = req.player;
+    res.json({ enabled: db.getPuffleRoaming(username) });
+});
+
+/**
+ * POST /puffle/v1/roaming
+ * Request: PuffleRoamingRequest { enabled }
+ * Response: PuffleRoaming { enabled }
+ */
+router.post('/puffle/v1/roaming', (req, res) => {
+    const { username } = req.player;
+    db.setPuffleRoaming(username, req.body?.enabled === true);
+    res.json({ enabled: db.getPuffleRoaming(username) });
+});
+
+/**
+ * GET /puffle/v1/roaming/:owner
+ * owner is the igloo owner's display name. Response: PuffleRoaming
+ * { enabled, puffles: [{ id, puffleId, name, outfit }] } - every puffle the
+ * owner has, including the one out with them, or none when roaming is off.
+ */
+router.get('/puffle/v1/roaming/:owner', (req, res) => {
+    const owner = db.getPlayerByDisplayName(String(req.params.owner));
+    if (!owner || !db.getPuffleRoaming(owner.username)) {
+        return res.json({ enabled: false, puffles: [] });
+    }
+    res.json({ enabled: true, puffles: db.getPuffleInventory(owner.username).puffles });
 });
 
 export default router;
